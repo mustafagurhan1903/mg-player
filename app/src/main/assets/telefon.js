@@ -317,6 +317,15 @@ class Ayarlar {
   ac(e) {
     e.appendChild(ustCubuk('Ayarlar', true));
     const g = el('govde'), b = el('meta', 'Hesap bilgisi alınıyor…'); g.appendChild(b); e.appendChild(g);
+    const o = JSON.parse(Native.getTiming() || 'null');
+    if (o) {
+      const sn = x => (x / 1000).toFixed(1).replace('.', ',') + ' sn', k = el('hiz');
+      k.appendChild(el('', 'Son videonun açılışı: ' + sn(o.toplam), 'b'));
+      k.appendChild(el('dim', 'Sunucunun yanıt vermesi: ' + sn(o.yanit)));
+      k.appendChild(el('dim', 'Yükleme ve ilk görüntü: ' + sn(Math.max(0, o.toplam - o.yanit))));
+      k.appendChild(el('dim', 'Açılıştaki indirme hızı: ' + o.mbps.toFixed(1).replace('.', ',') + ' Mbps'));
+      g.appendChild(k);
+    }
     api({}).then(r => {
       const u = (r && r.user_info) || {}, t = num(u.exp_date);
       b.textContent = 'Abonelik bitişi: ' + (t ? new Date(t * 1000).toLocaleDateString('tr-TR') : 'belirtilmemiş') + (u.max_connections ? ' · Aynı anda izleme hakkı: ' + str(u.max_connections) : '');

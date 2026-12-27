@@ -162,3 +162,5 @@ button:active { transform: scale(.97); opacity: .85; }
 @keyframes nefes { from { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (min-width: 600px) { .afis { height: 56vh; } .kapak { height: 46vw; } }
+.hiz { margin-bottom: 18px; padding: 14px 16px; border-radius: 16px; background: #161f29; }
+.hiz .dim { margin-top: 4px; }

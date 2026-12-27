@@ -151,6 +151,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun clearCache() { Hesap.listeleriSil(this@MainActivity) }
         @JavascriptInterface fun logout() { Hesap.sil(this@MainActivity) }
         @JavascriptInterface fun setTv(acik: Boolean) { runOnUiThread { Gorunum.sec(this@MainActivity, acik); recreate() } }
+        @JavascriptInterface fun getTiming(): String = getSharedPreferences("parca", MODE_PRIVATE).getString("olcum", null) ?: ""
         @JavascriptInterface fun exit() { runOnUiThread { finish() } }
 
         @JavascriptInterface

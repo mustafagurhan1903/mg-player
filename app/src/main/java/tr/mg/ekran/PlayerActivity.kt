@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.util.Rational
@@ -41,10 +42,17 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -81,6 +89,8 @@ class PlayerActivity : Activity() {
     private var ilkKonum = 0L
     private var deneme = 0
     private var hls = false
+    private var acildi = false
+    private val olcum = Olcum()
     private var hataVar = false
     private var izlendi = false
     private var sonrakiKapatildi = false
@@ -100,6 +110,7 @@ class PlayerActivity : Activity() {
         tv = Gorunum.tv(this)
         hesap = h
         kayit = Kayit(this, h)
+        hls = hlsTercihi()
         konum = s.baslangic
         ilkKonum = konum
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_FULLSCREEN)
@@ -127,7 +138,7 @@ class PlayerActivity : Activity() {
         konum = s.baslangic
         ilkKonum = konum
         deneme = 0
-        hls = false
+        hls = hlsTercihi()
         izlendi = false
         ekraniKur()
         oynatici?.let { gorunum.player = it; baslat() }
@@ -358,9 +369,11 @@ class PlayerActivity : Activity() {
         super.onStart()
         if (!::hesap.isInitialized) return
         val http = DefaultHttpDataSource.Factory().setUserAgent(AJAN)
-            .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
+            .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(10000).setReadTimeoutMs(20000).setTransferListener(olcum)
         val p = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).setLoadErrorHandlingPolicy(HizliHata()))
+            // 1 saniyelik görüntü gelince başla; arkada 50 saniyeye kadar biriktir
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(50_000, 50_000, 1_000, 2_500).build())
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .build()
@@ -398,6 +411,8 @@ class PlayerActivity : Activity() {
     private fun baslat() {
         val p = oynatici ?: return
         hataVar = false
+        acildi = false
+        olcum.basla()
         sonrakiKapatildi = false
         sonrakiKart.visibility = View.GONE
         bildirim.visibility = View.GONE
@@ -424,13 +439,18 @@ class PlayerActivity : Activity() {
 
     private val dinleyici = object : Player.Listener {
         override fun onPlaybackStateChanged(durum: Int) {
-            if (durum == Player.STATE_READY) { deneme = 0; bildirim.visibility = View.GONE }
+            if (durum == Player.STATE_READY) {
+                if (canli && !acildi) secim.edit().putBoolean("hls_${hesap.kimlik}", hls).apply()
+                acildi = true
+                deneme = 0; bildirim.visibility = View.GONE }
             if (durum == Player.STATE_ENDED) when {
                 canli -> yenidenDene()
                 sonrakiVar -> sonrakineGec()
                 else -> { ilerlemeYaz(bitti = true); izlendi = true; finish() }
             }
         }
+
+        override fun onRenderedFirstFrame() = olcum.bitir()
 
         override fun onTracksChanged(t: Tracks) { if (parcaPaneli.visibility == View.VISIBLE) parcalariDoldur() }
 
@@ -449,9 +469,44 @@ class PlayerActivity : Activity() {
     private fun yenidenDene() {
         deneme++
         if (deneme > 6) return hataGoster(if (canli) "Kanal şu an yayın vermiyor." else "Video açılamadı.")
-        if (canli && deneme % 2 == 0) hls = !hls // ts açılmazsa m3u8 ile, sonra tersiyle dene
+        val bicimDegisti = canli && !acildi
+        if (bicimDegisti) hls = !hls // ts açılmazsa hemen m3u8 ile, sonra tersiyle dene
         if (deneme > 1) mesaj("Bağlantı koptu, yeniden bağlanılıyor…", 0)
-        el.postDelayed(tekrar, minOf(8000L, 1000L * deneme))
+        el.postDelayed(tekrar, if (bicimDegisti && deneme == 1) 50L else minOf(8000L, 1000L * deneme))
+    }
+
+    private fun hlsTercihi() = secim.getBoolean("hls_${hesap.kimlik}", false)
+
+    /** Sunucu isteği reddettiyse (4xx) aynı isteği saniyelerce tekrarlamaz, hemen diğer yolu denetir. */
+    private class HizliHata : DefaultLoadErrorHandlingPolicy(1) {
+        override fun getRetryDelayMsFor(b: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val h = b.exception
+            return if (h is HttpDataSource.InvalidResponseCodeException && h.responseCode in 400..499) C.TIME_UNSET
+            else super.getRetryDelayMsFor(b)
+        }
+    }
+
+    /** Açılış süresini ölçer; Ayarlar'da gösterilir. Adres veya hesap bilgisi tutmaz. */
+    private inner class Olcum : TransferListener {
+        @Volatile private var t0 = 0L
+        @Volatile private var yanit = 0L
+        @Volatile private var bayt = 0L
+
+        fun basla() { yanit = 0; bayt = 0; t0 = SystemClock.elapsedRealtime() }
+
+        fun bitir() {
+            if (t0 == 0L) return
+            val gecen = SystemClock.elapsedRealtime() - t0
+            val inme = maxOf(1L, gecen - yanit)
+            t0 = 0
+            secim.edit().putString("olcum", JSONObject().put("tur", calma.tur).put("yanit", yanit)
+                .put("toplam", gecen).put("mbps", bayt * 8.0 / 1000 / inme).toString()).apply()
+        }
+
+        override fun onTransferInitializing(k: DataSource, d: DataSpec, ag: Boolean) {}
+        override fun onTransferStart(k: DataSource, d: DataSpec, ag: Boolean) { if (yanit == 0L && t0 != 0L) yanit = SystemClock.elapsedRealtime() - t0 }
+        override fun onBytesTransferred(k: DataSource, d: DataSpec, ag: Boolean, n: Int) { bayt += n }
+        override fun onTransferEnd(k: DataSource, d: DataSpec, ag: Boolean) {}
     }
 
     private val tekrar = Runnable { oynatici?.let { kaynakAc(it) } }
@@ -538,7 +593,7 @@ class PlayerActivity : Activity() {
         val n = calma.ogeler.size
         calma.sira = ((i % n) + n) % n
         deneme = 0
-        hls = false
+        hls = hlsTercihi()
         el.removeCallbacks(tekrar)
         // Tuşa art arda basılırsa yalnızca son kanal açılsın
         oynatici?.stop()
@@ -546,7 +601,7 @@ class PlayerActivity : Activity() {
         ust.visibility = View.VISIBLE
         altCubuk?.visibility = View.VISIBLE
         el.removeCallbacks(kanalAc)
-        el.postDelayed(kanalAc, 350)
+        el.postDelayed(kanalAc, 200)
     }
 
     private val kanalAc = Runnable { baslat() }
