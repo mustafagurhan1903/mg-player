@@ -2,6 +2,7 @@ package tr.mg.ekran
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
@@ -18,6 +19,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -152,6 +154,47 @@ class MainActivity : Activity() {
         @JavascriptInterface fun logout() { Hesap.sil(this@MainActivity) }
         @JavascriptInterface fun setTv(acik: Boolean) { runOnUiThread { Gorunum.sec(this@MainActivity, acik); recreate() } }
         @JavascriptInterface fun getTiming(): String = getSharedPreferences("parca", MODE_PRIVATE).getString("olcum", null) ?: ""
+        @JavascriptInterface fun hasKey(ad: String): Boolean = Anahtarlar.oku(this@MainActivity, ad) != null
+        @JavascriptInterface fun deleteKey(ad: String) { Anahtarlar.yaz(this@MainActivity, ad, "") }
+
+        /** Anahtarı servise sorarak dener, çalışıyorsa kaydeder. */
+        @JavascriptInterface
+        fun saveKey(ad: String, v: String) {
+            thread {
+                val eski = Anahtarlar.oku(this@MainActivity, ad).orEmpty()
+                val hata = try {
+                    Anahtarlar.yaz(this@MainActivity, ad, v)
+                    Tmdb.al(this@MainActivity, "/configuration", emptyMap()).close()
+                    ""
+                } catch (e: Exception) {
+                    Anahtarlar.yaz(this@MainActivity, ad, eski)
+                    if (e is HttpHatasi && (e.kod == 401 || e.kod == 403)) "Servis bu anahtarı kabul etmedi. Eksiksiz kopyaladığından emin ol."
+                    else "Servise ulaşılamadı${if (e is HttpHatasi) " (HTTP ${e.kod})" else ""}. Biraz sonra yeniden dene."
+                }
+                runOnUiThread { js("window.anahtarSonucu&&anahtarSonucu(${JSONObject.quote(hata)})") }
+            }
+        }
+
+        /** Yalnızca ad ve sunucu verilir; bağlantıda kişisel ayar olabilir. */
+        @JavascriptInterface
+        fun getAddons(): String = JSONArray(Eklentiler.hepsi(this@MainActivity).map { JSONObject().put("ad", it.ad).put("sunucu", Uri.parse(it.kok).host) }).toString()
+        @JavascriptInterface fun removeAddon(i: Int) = Eklentiler.sil(this@MainActivity, i)
+
+        @JavascriptInterface
+        fun addAddon(adres: String) {
+            thread {
+                val hata = try { Eklentiler.ekle(this@MainActivity, adres) } catch (_: Exception) { "Eklentiye ulaşılamadı. Bağlantıyı kontrol et." }
+                runOnUiThread { js("window.anahtarSonucu&&anahtarSonucu(${JSONObject.quote(hata)})") }
+            }
+        }
+
+        @JavascriptInterface
+        fun openUrl(adres: String) {
+            val u = Uri.parse(adres)
+            if (u.scheme != "https" || u.host !in setOf("www.themoviedb.org", "www.youtube.com")) return
+            runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) { } }
+        }
+
         @JavascriptInterface fun exit() { runOnUiThread { finish() } }
 
         @JavascriptInterface
@@ -198,13 +241,17 @@ class MainActivity : Activity() {
             if (r.url.host != ALAN) return null
             val yol = r.url.path.orEmpty()
             return try {
-                if (yol == "/api") yanit("application/json", api(r.url))
+                if (yol.startsWith("/tmdb/")) yanit("application/json", Tmdb.al(this@MainActivity, yol.removePrefix("/tmdb"),
+                    r.url.queryParameterNames.associateWith { r.url.getQueryParameter(it).orEmpty() }))
+                else if (yol == "/api") yanit("application/json", api(r.url))
                 else when (yol) {
                     "/tv.html", "/telefon.html" -> yanit("text/html", assets.open(yol.drop(1)))
-                    "/ortak.js", "/tv.js", "/telefon.js" -> yanit("application/javascript", assets.open(yol.drop(1)))
+                    "/ortak.js", "/tmdb.js", "/tv.js", "/telefon.js" -> yanit("application/javascript", assets.open(yol.drop(1)))
                     "/tv.css", "/telefon.css" -> yanit("text/css", assets.open(yol.drop(1)))
                     else -> hata(404)
                 }
+            } catch (e: HttpHatasi) {
+                hata(if (e.kod in 400..599) e.kod else 502)
             } catch (e: Exception) {
                 hata(502)
             }

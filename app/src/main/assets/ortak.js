@@ -75,7 +75,7 @@ function filmBilgisi(id) {
   if (!bilgiHavuzu[id]) {
     bilgiHavuzu[id] = api({ action: 'get_vod_info', vod_id: id }).then(r => {
       const i = (r && r.info && !Array.isArray(r.info)) ? r.info : {};
-      return { plot: str(i.plot || i.description), bd: ilkResim(i.backdrop_path), tur: str(i.genre), y: str(i.releasedate || i.release_date).slice(0, 4), cast: str(i.cast || i.actors), dk: Math.round(num(i.duration_secs) / 60) };
+      return { plot: str(i.plot || i.description), bd: ilkResim(i.backdrop_path), tur: str(i.genre), y: str(i.releasedate || i.release_date).slice(0, 4), cast: str(i.cast || i.actors), dk: Math.round(num(i.duration_secs) / 60), tmdb: str(i.tmdb_id) };
     });
     bilgiHavuzu[id].catch(() => { delete bilgiHavuzu[id]; });
   }
@@ -118,6 +118,20 @@ function resim(kap, url) {
 }
 function cubuk(y) { const b = el('bar'), i = el('', undefined, 'i'); i.style.width = y + '%'; b.appendChild(i); return b; }
 
+/* "TR | Film Adı (2023) [4K]" gibi adlardan arama için sade ad ve yıl çıkarır */
+function temizAd(n) {
+  let s = n.replace(/[\[({]([^\])}]*)[\])}]/g, (t, ic) => /^\s*(19|20)\d\d\s*$/.test(ic) ? ' ' + ic.trim() + ' ' : ' ');
+  s = s.replace(/^\s*(?:[A-ZÇĞİÖŞÜ0-9+]{2,5}\s*[|:]|[A-Z]{2}\s+-)\s*/, '');
+  let yil = '';
+  s = s.replace(/[\s.\-]+((?:19|20)\d\d)\s*$/, (t, y) => { if (+y > new Date().getFullYear() + 1) return t; yil = y; return ''; });
+  s = s.replace(/(^|\s)(4k|uhd|fhd|hdr|hd|1080p|720p|2160p|web-?dl|bluray|dublaj|altyaz[ıi]l[ıi]|dual|tr dublaj|türkçe dublaj)(?=\s|$)/gi, ' ');
+  if (!yil) s = s.replace(/[\s.\-]+((?:19|20)\d\d)\s*$/, (t, y) => { if (+y > new Date().getFullYear() + 1) return t; yil = y; return ''; });
+  s = s.replace(/[\s|\-:]+$/, '').replace(/\s+/g, ' ').trim();
+  return { ad: s || n, yil };
+}
+const tmdbKaydi = (t, id) => kayit['t:' + t + ':' + id] || {};
+const tmdbNo = (t, id) => tmdbKaydi(t, id).id || '';
+
 /* ---------- Oynatma ---------- */
 async function kanalOynat(it, liste) {
   if (!liste) {
@@ -128,12 +142,13 @@ async function kanalOynat(it, liste) {
   Native.play(JSON.stringify({ type: 'l', index: i, start: 0, items: liste.map(x => ({ id: x.id, title: x.n, img: x.img, cat: x.cat })) }));
 }
 function filmOynat(it, bas) {
-  Native.play(JSON.stringify({ type: 'm', index: 0, start: bas || 0, items: [{ id: it.id, title: it.n, img: it.img, bd: it.bd || '', ext: it.ext || 'mp4' }] }));
+  Native.play(JSON.stringify({ type: 'm', index: 0, start: bas || 0, items: [{ id: it.id, title: it.n, img: it.img, bd: it.bd || '', ext: it.ext || 'mp4', ara: temizAd(it.n).ad, yil: temizAd(it.n).yil || it.y || '', imdb: tmdbKaydi('m', it.id).imdb || '' }] }));
 }
 function bolumOynat(d, bolumler, i, bas) {
+  const ara = temizAd(d.n).ad, imdb = tmdbKaydi('s', d.id).imdb || '';
   Native.play(JSON.stringify({
     type: 's', index: i, start: bas || 0,
-    items: bolumler.map(e => ({ id: e.id, ext: e.ext, title: d.n, epTitle: e.n, season: e.season, ep: e.ep, seriesId: d.id, img: d.img, bd: d.bd || '' }))
+    items: bolumler.map(e => ({ id: e.id, ext: e.ext, title: d.n, epTitle: e.n, season: e.season, ep: e.ep, seriesId: d.id, img: d.img, bd: d.bd || '', ara, imdb }))
   }));
 }
 function bolumleriAl(r) {
@@ -180,7 +195,7 @@ async function ara(q) {
 }
 async function diziBilgisi(it) {
   const r = await api({ action: 'get_series_info', series_id: it.id }), i = (r && r.info && !Array.isArray(r.info)) ? r.info : {};
-  return { kapak: str(i.cover), bolumler: bolumleriAl(r), bilgi: { plot: str(i.plot), bd: ilkResim(i.backdrop_path), tur: str(i.genre), cast: str(i.cast), y: str(i.releaseDate || i.release_date).slice(0, 4) } };
+  return { kapak: str(i.cover), bolumler: bolumleriAl(r), bilgi: { plot: str(i.plot), bd: ilkResim(i.backdrop_path), tur: str(i.genre), cast: str(i.cast), tmdb: str(i.tmdb || i.tmdb_id), y: str(i.releaseDate || i.release_date).slice(0, 4) } };
 }
 /* Bir bölümün ne kadarı izlendi */
 function bolumDurumu(b) {

@@ -59,6 +59,7 @@ import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +83,12 @@ class PlayerActivity : Activity() {
     private lateinit var parcaPaneli: LinearLayout
     private lateinit var sesListesi: ListView
     private lateinit var yaziListesi: ListView
+    private lateinit var disYazi: TextView
+    private lateinit var kaymaCubugu: LinearLayout
+    private lateinit var kaymaYazisi: TextView
+    private var disSatirlar: List<AltyaziSatiri> = emptyList()
+    private var kayma = 0L
+    private var aramaListesi: List<Parca>? = null
     private var parcaDugmesi: LinearLayout? = null
     private var doldurDugmesi: TextView? = null
     private var tv = true
@@ -359,6 +366,13 @@ class PlayerActivity : Activity() {
             gorunum.overlayFrameLayout?.addView(y, FrameLayout.LayoutParams(dolu, dolu))
         }
 
+        disYazi = yazi(if (tv) 26f else 20f, true).apply {
+            gravity = Gravity.CENTER
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            visibility = View.GONE
+        }
+        gorunum.overlayFrameLayout?.addView(disYazi, FrameLayout.LayoutParams(sar, sar, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(60), 0, dp(60), dp(26)) })
+
         baslik = yazi(26f, true)
         altBaslik = yazi(17f).apply { setTextColor(Color.rgb(205, 215, 222)); setLineSpacing(0f, 1.2f) }
         ust = LinearLayout(this).apply {
@@ -490,6 +504,7 @@ class PlayerActivity : Activity() {
         bildirim.visibility = View.GONE
         basligiYaz()
         kaynakAc(p)
+        kayitliAltyaziyiAc()
         if (canli) {
             sonKanalYaz()
             bilgiGoster()
@@ -760,7 +775,7 @@ class PlayerActivity : Activity() {
 
     private val secim by lazy { getSharedPreferences("parca", Context.MODE_PRIVATE) }
 
-    private class Parca(val ad: String, val secili: Boolean, val grup: Tracks.Group?, val sira: Int, val uygun: Boolean)
+    private class Parca(val ad: String, val secili: Boolean, val grup: Tracks.Group?, val sira: Int, val uygun: Boolean, val eylem: (() -> Unit)? = null)
 
     private fun parcaPaneliKur() {
         val sutun = { ad: String ->
@@ -774,6 +789,19 @@ class PlayerActivity : Activity() {
         }
         val (k1, l1) = sutun("Ses")
         val (k2, l2) = sutun("Altyazı")
+        kaymaYazisi = yazi(15f).apply { gravity = Gravity.CENTER }
+        kaymaCubugu = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(16))
+            val d = { ad: String, ms: Long -> yazi(16f, true).apply {
+                text = ad; gravity = Gravity.CENTER; isFocusable = true; background = kutu(Color.rgb(31, 43, 56)); minHeight = dp(48)
+                setOnClickListener { kaydir(ms) }
+            } }
+            addView(d("Erken", -500), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(kaymaYazisi, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+            addView(d("Geç", 500), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        k2.addView(kaymaCubugu)
         sesListesi = l1
         yaziListesi = l2
         parcaPaneli = LinearLayout(this).apply {
@@ -785,11 +813,16 @@ class PlayerActivity : Activity() {
             addView(k2, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
         l1.setOnItemClickListener { a, _, i, _ -> parcaUygula(C.TRACK_TYPE_AUDIO, a.getItemAtPosition(i) as Parca) }
-        l2.setOnItemClickListener { a, _, i, _ -> parcaUygula(C.TRACK_TYPE_TEXT, a.getItemAtPosition(i) as Parca) }
+        l2.setOnItemClickListener { a, _, i, _ ->
+            val o = a.getItemAtPosition(i) as Parca
+            if (o.eylem != null) o.eylem.invoke()
+            else if (o.uygun) { disAltyaziKapat(); parcaUygula(C.TRACK_TYPE_TEXT, o); parcalariDoldur() }
+        }
     }
 
     private fun parcalariAc() {
         if (oynatici == null) return
+        aramaListesi = null
         ustGizle.run()
         gorunum.hideController()
         parcaDugmesi?.visibility = View.GONE
@@ -800,8 +833,19 @@ class PlayerActivity : Activity() {
 
     private fun parcalariDoldur() {
         doldur(sesListesi, parcalar(C.TRACK_TYPE_AUDIO))
+        kaymaCubugu.visibility = if (disSatirlar.isNotEmpty() && aramaListesi == null) View.VISIBLE else View.GONE
+        kaymaYazisi.text = if (kayma == 0L) "Zamanlama" else String.format(Locale("tr"), "%+.1f sn", kayma / 1000.0)
+        aramaListesi?.let { return doldur(yaziListesi, it) }
         val y = parcalar(C.TRACK_TYPE_TEXT)
-        doldur(yaziListesi, listOf(Parca(if (y.isEmpty()) "Bu yayında altyazı yok" else "Kapalı", y.isNotEmpty() && y.none { it.secili }, null, 0, y.isNotEmpty())) + y)
+        val dis = disSatirlar.isNotEmpty()
+        val l = ArrayList<Parca>()
+        if (y.isEmpty() && !dis) l += Parca("Bu yayında altyazı yok", false, null, 0, false)
+        else l += Parca("Kapalı", !dis && y.none { it.secili }, null, 0, true)
+        if (dis) l += Parca("İndirilen altyazı", true, null, 0, true) {}
+        else if (!canli && altyaziDosyasi().exists()) l += Parca("İndirilen altyazı", false, null, 0, true) { altyaziAyari(true); kayitliAltyaziyiAc(); parcalariDoldur() }
+        l += y
+        if (!canli && !tv) l += Parca("＋ Türkçe altyazı ara", false, null, 0, true) { altyaziAra("tr") }
+        doldur(yaziListesi, l)
     }
 
     private fun doldur(l: ListView, p: List<Parca>) {
@@ -852,6 +896,96 @@ class PlayerActivity : Activity() {
             secim.edit().apply { if (o.grup == null) putString("yazi", "") else if (dil != null) putString("yazi", dil) else remove("yazi") }.apply()
         }
         p.trackSelectionParameters = b.build()
+    }
+
+    /* ---------- İnternetten altyazı ---------- */
+
+    private fun altyaziAnahtari() = (if (calma.tur == "m") "m" else "e") + oge.getString("id").filter { it.isLetterOrDigit() } + "_" + hesap.kimlik
+    private fun altyaziDosyasi() = File(File(filesDir, "altyazi"), altyaziAnahtari() + ".srt")
+    private val altyaziTercihi by lazy { getSharedPreferences("altyazi", Context.MODE_PRIVATE) }
+    private fun altyaziAyari(acik: Boolean) = altyaziTercihi.edit().putBoolean(altyaziAnahtari(), acik).putLong(altyaziAnahtari() + "_k", kayma).apply()
+
+    private fun kayitliAltyaziyiAc() {
+        disSatirlar = emptyList()
+        kayma = 0
+        disYazi.visibility = View.GONE
+        el.removeCallbacks(altyaziGoster)
+        if (canli || !altyaziDosyasi().exists() || !altyaziTercihi.getBoolean(altyaziAnahtari(), true)) return
+        disSatirlar = try { Srt.coz(altyaziDosyasi().readText()) } catch (_: Exception) { emptyList() }
+        if (disSatirlar.isEmpty()) return
+        kayma = altyaziTercihi.getLong(altyaziAnahtari() + "_k", 0)
+        // Videonun kendi altyazısı üst üste binmesin; kalıcı tercihe dokunmaz
+        oynatici?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
+        el.post(altyaziGoster)
+    }
+
+    private fun disAltyaziKapat() {
+        if (disSatirlar.isEmpty()) return
+        altyaziAyari(false)
+        disSatirlar = emptyList()
+        disYazi.visibility = View.GONE
+        el.removeCallbacks(altyaziGoster)
+    }
+
+    private val altyaziGoster = object : Runnable {
+        override fun run() {
+            val p = oynatici ?: return
+            if (disSatirlar.isEmpty()) return
+            val t = if (kucuk) "" else Srt.bul(disSatirlar, p.currentPosition - kayma)
+            if (disYazi.text.toString() != t) disYazi.text = t
+            disYazi.visibility = if (t.isEmpty()) View.GONE else View.VISIBLE
+            el.postDelayed(this, 120)
+        }
+    }
+
+    private fun kaydir(ms: Long) {
+        kayma += ms
+        altyaziAyari(true)
+        parcalariDoldur()
+    }
+
+    private fun altyaziAra(dil: String) {
+        val o = oge
+        val dizi = calma.tur == "s"
+        altyaziIsi("Aranıyor…", { Eklentiler.ara(this, o, dizi, dil) }) { s ->
+            val l = arrayListOf(geriSatiri())
+            if (s == null) l += Parca("Bu video tanınamadı, altyazı aranamadı." + if (Anahtarlar.oku(this, Anahtarlar.TMDB) == null) " Ayarlar'dan TMDB anahtarı girersen Türkçe adlar da tanınır." else "", false, null, 0, false) {}
+            else if (s.isEmpty()) l += Parca((if (dil == "tr") "Türkçe" else "İngilizce") + " altyazı bulunamadı.", false, null, 0, false) {}
+            s?.forEach { x -> l += Parca(x.ad, false, null, 0, true) { altyaziIndir(x) } }
+            if (dil == "tr" && s != null) l += Parca("İngilizce ara", false, null, 0, true) { altyaziAra("en") }
+            aramaListesi = l
+        }
+    }
+
+    private fun geriSatiri() = Parca("‹ Geri", false, null, 0, true) { aramaListesi = null; parcalariDoldur() }
+
+    private fun altyaziIndir(x: AltyaziSonucu) {
+        val hedef = altyaziDosyasi()
+        altyaziIsi("İndiriliyor…", { Eklentiler.indir(x.adres, hedef) }) {
+            kayma = 0
+            altyaziAyari(true)
+            kayitliAltyaziyiAc()
+            aramaListesi = null
+            mesaj("Altyazı eklendi", 2000)
+        }
+    }
+
+    private fun <T> altyaziIsi(durum: String, is_: () -> T, bitince: (T) -> Unit) {
+        val o = oge
+        aramaListesi = listOf(geriSatiri(), Parca(durum, false, null, 0, false) {})
+        val bekleyen = aramaListesi
+        parcalariDoldur()
+        arka.execute {
+            val r = runCatching(is_)
+            el.post {
+                if (isDestroyed || o !== oge || aramaListesi !== bekleyen) return@post
+                r.fold(bitince) { e ->
+                    val m = "Altyazı alınamadı" + ((e as? HttpHatasi)?.let { " (HTTP ${it.kod})" } ?: "") + ". Başka birini dene ya da biraz bekle."
+                    aramaListesi = listOf(geriSatiri(), Parca(m, false, null, 0, false) {})
+                }
+                parcalariDoldur()
+            }
+        }
     }
 
     /* ---------- Kumanda ---------- */

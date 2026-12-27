@@ -110,6 +110,19 @@ class Hesap(val sunucu: String, val kullanici: String, val sifre: String) {
             return g.generateKey()
         }
 
+        fun sifrele(metin: String): String {
+            val s = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, anahtar()) }
+            return Base64.encodeToString(s.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(s.doFinal(metin.toByteArray()), Base64.NO_WRAP)
+        }
+
+        fun coz(v: String?): String? = try {
+            v?.split(':')?.let { (iv, veri) ->
+                val s = Cipher.getInstance("AES/GCM/NoPadding")
+                s.init(Cipher.DECRYPT_MODE, anahtar(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+                String(s.doFinal(Base64.decode(veri, Base64.NO_WRAP)))
+            }
+        } catch (_: Exception) { null }
+
         fun kaydet(c: Context, h: Hesap) {
             val sifreci = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, anahtar()) }
             val metin = JSONObject().put("s", h.sunucu).put("k", h.kullanici).put("p", h.sifre).toString()

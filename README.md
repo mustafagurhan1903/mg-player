@@ -27,6 +27,11 @@ Güncellemede yeni APK'yı eskisinin üstüne kur; kaldığın yerler ve favoril
 | TV | Yukarı / Aşağı | Canlı yayında kanal değiştir |
 | TV | Menülerde OK basılı tut | Favoriye ekle / çıkar |
 
+## Ek servisler (telefonda, Ayarlar'dan)
+
+- **TMDB:** ücretsiz anahtarla Türkçe özet, afiş, oyuncular, fragman ve benzer yapımlar.
+- **Altyazı eklentileri:** Stremio eklentilerinin yalnızca altyazıları kullanılır. OpenSubtitles v3 hazır gelir, anahtar istemez.
+
 ## Bilinmesi gerekenler
 
 - Hesap bilgisi cihazda şifreli saklanır. Sunucu adresi `http://` ise bilgiler ağda şifresiz gider; varsa `https://` kullan.

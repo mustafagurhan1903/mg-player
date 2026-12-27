@@ -6,6 +6,7 @@ const SIMGE = {
   dizi: 'M7 3h14v11H7zM3 8v11h14', ara: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21',
   yildiz: 'M12 3l2.8 5.800l6.2.9l-4.5 4.4l1 6.3L12 17.4l-5.500 3l1-6.3L3 9.7l6.200-.9z',
   oynat: 'M7 4.500l12 7.500l-12 7.500z', bilgi: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v5M12 8v.01', tik: 'M5 12.500l4.500 4.500L19 7.500',
+  fragman: 'M3 6h18v12H3zM10 9.500l5 2.500l-5 2.500z',
   ayar: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', geri: 'M15 5l-7 7l7 7', nokta: 'M12 5v.01M12 12v.01M12 19v.01'
 };
 function simge(ad) {
@@ -96,7 +97,13 @@ function afis(it) {
   i.appendChild(d);
   if (it.t === 'm') filmBilgisi(it.id).then(x => {
     if (x.bd && !it.bd) arkaResim(r, x.bd);
-    if (!p) alt.textContent = [x.y, it.r ? 'Puan ' + it.r.toFixed(1) : '', x.tur].filter(Boolean).join(' · ');
+    if (!p && !a.tmdb) alt.textContent = [x.y, it.r ? 'Puan ' + it.r.toFixed(1) : '', x.tur].filter(Boolean).join(' · ');
+  }).catch(() => {});
+  tmdbBilgisi(it).then(x => {
+    if (!x) return;
+    a.tmdb = true;
+    arkaResim(r, x.poster || x.bd || it.bd || it.img);
+    if (!p) alt.textContent = [x.y, x.r ? 'Puan ' + x.r.toFixed(1) : '', x.tur].filter(Boolean).join(' · ');
   }).catch(() => {});
   return a;
 }
@@ -255,6 +262,31 @@ class Detay {
       if (this.bilgi.bd) this.it.bd = this.bilgi.bd;
     } catch (x) { this.hata = 'Ayrıntılar alınamadı.'; }
     this.ciz();
+    try {
+      const z = await tmdbBilgisi(this.it, this.bilgi.tmdb);
+      if (!z) return;
+      this.z = z;
+      if (z.bd) this.it.bd = z.bd;
+      this.ciz();
+      this.sezonZengin();
+      const l = await listendekiBenzerler(this.it, z.benzer);
+      if (l.length) { this.benzer = l; this.ciz(); }
+    } catch (x) { /* TMDB'ye ulaşılamazsa sağlayıcının bilgisi kalır */ }
+  }
+  async sezonZengin() {
+    if (!this.z || !this.bolumler.length) return;
+    const s = this.sezon, m = await tmdbSezon(this.z.no, s);
+    let degisti = false;
+    this.bolumler.forEach(b => {
+      const x = b.season === s && !b.z && m[b.ep];
+      if (!x) return;
+      b.z = true; degisti = true;
+      if (x.img) b.img = x.img;
+      if (x.n) b.n = x.n;
+      if (x.plot) b.plot = x.plot;
+      if (!b.dk) b.dk = x.dk;
+    });
+    if (degisti) this.ciz();
   }
   ilerleme() { return kayit[(this.it.t === 'm' ? 'p:m:' : 'p:s:') + this.it.id]; }
   sezonaGit() {
@@ -262,7 +294,10 @@ class Detay {
     this.sezon = b ? b.season : 1;
   }
   ciz() {
-    const it = this.it, b = this.bilgi, e = this.e, y = e.scrollTop, p = this.ilerleme();
+    const it = this.it, z = this.z || {}, e = this.e, y = e.scrollTop, p = this.ilerleme(), b = Object.assign({}, this.bilgi);
+    ['plot', 'bd', 'tur', 'y'].forEach(k => { if (z[k]) b[k] = z[k]; });
+    if (!b.dk) b.dk = z.dk;
+    const puan = z.r || it.r;
     const eskiKay = this.cip ? this.cip.scrollLeft : 0;
     e.innerHTML = '';
     const kp = el('kapak'), u = b.bd || it.bd || it.img;
@@ -272,7 +307,7 @@ class Detay {
     kp.appendChild(g1); kp.appendChild(g2); e.appendChild(kp);
     const g = el('govde'); e.appendChild(g);
     g.appendChild(el('', it.n, 'h1'));
-    g.appendChild(el('meta', [b.y || it.y, it.r ? 'Puan ' + it.r.toFixed(1) : '', b.dk ? b.dk + ' dk' : '', b.tur].filter(Boolean).join(' · ')));
+    g.appendChild(el('meta', [b.y || it.y, puan ? 'Puan ' + puan.toFixed(1) : '', b.dk && it.t === 'm' ? b.dk + ' dk' : '', b.tur].filter(Boolean).join(' · ')));
     const ana = (ad, is, yz) => { const d = dugme('btn ana', undefined, is); d.appendChild(simge('oynat')); d.appendChild(el('', ad, 'span')); if (yz) d.appendChild(cubuk(yz)); g.appendChild(d); };
     if (it.t === 'm') {
       if (p) { ana('Devam et · ' + kalanMetni(p), () => filmOynat(it, p.pos), yuzde(p)); g.appendChild(dugme('btn', 'Baştan başlat', () => filmOynat(it, 0))); }
@@ -282,20 +317,27 @@ class Detay {
       if (i >= 0) ana((p.pos ? 'Devam et · ' : 'Sıradaki bölüm · ') + bolumAdi(p), () => bolumOynat(it, this.bolumler, i, p.pos), yuzde(p));
       else ana('İlk bölümü oynat', () => bolumOynat(it, this.bolumler, 0, 0));
     }
+    if (z.fragman) { const f = dugme('btn ikili', undefined, () => Native.openUrl('https://www.youtube.com/watch?v=' + z.fragman)); f.appendChild(simge('fragman')); f.appendChild(el('', 'Fragmanı izle', 'span')); g.appendChild(f); }
     if (this.hata) g.appendChild(el('err', this.hata));
     const pl = b.plot || it.plot; if (pl) g.appendChild(el('', pl, 'p'));
-    if (b.cast) g.appendChild(el('cast', 'Oyuncular: ' + b.cast, 'p'));
+    if (z.oyuncu && z.oyuncu.length) {
+      g.appendChild(el('baslik', 'Oyuncular', 'h2'));
+      const k = el('kay tasan');
+      z.oyuncu.forEach(o => { const c = el('oyuncu'), r = el('oresim'); r.appendChild(el('', o.n.slice(0, 1))); resim(r, o.img); c.appendChild(r); c.appendChild(el('cut', o.n)); c.appendChild(el('dim cut', o.rol)); k.appendChild(c); });
+      g.appendChild(k);
+    } else if (b.cast) g.appendChild(el('cast', 'Oyuncular: ' + b.cast, 'p'));
     if (it.t === 's' && !this.hata) {
       if (!this.hazir) g.appendChild(el('msg', 'Bölümler yükleniyor…'));
       else if (!this.bolumler.length) g.appendChild(el('msg', 'Bu dizide henüz bölüm yok.'));
       else this.bolumlerCiz(g);
     }
+    if (this.benzer) { g.appendChild(el('baslik', 'Buna benzer', 'h2')); const k = el('kay tasan'); this.benzer.forEach(x => k.appendChild(kart(x))); g.appendChild(k); }
     if (this.cip) this.cip.scrollLeft = eskiKay;
     e.scrollTop = y;
   }
   bolumlerCiz(g) {
     const c = this.cip = el('cipler sezon');
-    this.bolumler.map(x => x.season).filter((s, i, a) => a.indexOf(s) === i).forEach(s => c.appendChild(dugme('cip' + (s === this.sezon ? ' cur' : ''), 'Sezon ' + s, () => { this.sezon = s; this.ciz(); })));
+    this.bolumler.map(x => x.season).filter((s, i, a) => a.indexOf(s) === i).forEach(s => c.appendChild(dugme('cip' + (s === this.sezon ? ' cur' : ''), 'Sezon ' + s, () => { this.sezon = s; this.ciz(); this.sezonZengin(); })));
     g.appendChild(c);
     const liste = this.bolumler.filter(x => x.season === this.sezon), son = this.ilerleme(), izl = liste.filter(x => bolumDurumu(x).bitti).length;
     const oz = el('ozet'); oz.appendChild(el('', sezonOzeti(liste), 'span')); if (izl) oz.appendChild(cubuk(100 * izl / liste.length)); g.appendChild(oz);
@@ -308,7 +350,9 @@ class Detay {
       const y = el('byazi');
       if (burada) y.appendChild(el('etiket', son.pos ? 'Kaldığın bölüm' : 'Sıradaki bölüm'));
       y.appendChild(el('bad', bolumBasligi(x))); y.appendChild(el(d.yuz && !d.bitti ? 'izl' : 'dim', d.metin));
-      k.appendChild(r); k.appendChild(y); g.appendChild(k);
+      k.appendChild(r); k.appendChild(y);
+      if (burada && x.plot) k.appendChild(el('bplot', x.plot));
+      g.appendChild(k);
     });
   }
   donus() { if (this.bolumler.length) this.sezonaGit(); this.ciz(); }
@@ -330,13 +374,49 @@ class Ayarlar {
       const u = (r && r.user_info) || {}, t = num(u.exp_date);
       b.textContent = 'Abonelik bitişi: ' + (t ? new Date(t * 1000).toLocaleDateString('tr-TR') : 'belirtilmemiş') + (u.max_connections ? ' · Aynı anda izleme hakkı: ' + str(u.max_connections) : '');
     }).catch(() => { b.textContent = 'Hesap bilgisi alınamadı.'; });
+    SERVIS.forEach(s => { const d = dugme('servis', undefined, () => katmanAc(new Servis(s))); d.appendChild(el('', s.ad, 'b')); this.durumlar = (this.durumlar || []).concat([[s, d.appendChild(el('dim'))]]); g.appendChild(d); });
+    const ek = dugme('servis', undefined, () => katmanAc(new Eklentiler())); ek.appendChild(el('', 'Altyazı eklentileri', 'b')); this.ekSayi = ek.appendChild(el('dim')); g.appendChild(ek);
+    this.donus();
     [
       ['Listeleri yenile', () => { Native.clearCache(); Object.keys(havuz).forEach(k => delete havuz[k]); basla(); toast('Listeler yeniden indiriliyor'); }],
       ['İzleme geçmişini sil', () => sor('Kaldığın yerler, izlenen bölümler ve son kanallar silinsin mi?', [['Vazgeç', () => {}], ['Sil', () => { Native.clearHistory(); kayitYukle(); tazele(); toast('İzleme geçmişi silindi'); }]])],
       ['TV görünümüne geç', () => sor('Bu görünüm kumanda içindir. Geri dönmek için TV görünümündeki Ayarlar\'ı kullanırsın.', [['Vazgeç', () => {}], ['Geç', () => Native.setTv(true)]])],
       ['Hesaptan çık', () => sor('Hesaptan çıkılsın mı? Bu hesabın favorileri ve kaldığın yerler cihazda kalır.', [['Vazgeç', () => {}], ['Çık', () => { Native.logout(); location.reload(); }]])]
     ].forEach(x => g.appendChild(dugme('btn', x[0], x[1])));
+    g.appendChild(el('dim kucuk', 'Film ve dizi bilgileri TMDB\'den gelir. Bu uygulama TMDB API\'sini kullanır, ancak TMDB tarafından onaylanmış veya sertifikalandırılmış değildir. Altyazılar eklediğin eklentilerden gelir.'));
   }
+  donus() { (this.durumlar || []).forEach(x => { x[1].textContent = Native.hasKey(x[0].id) ? '✓ Açık' : 'Kapalı, anahtar girilmedi'; }); if (this.ekSayi) this.ekSayi.textContent = JSON.parse(Native.getAddons()).map(x => x.ad).join(', ') || 'Eklenti yok'; }
+}
+const SERVIS = [
+  { id: 'tmdb', ad: 'Türkçe film bilgileri (TMDB)', adres: 'https://www.themoviedb.org/settings/api',
+    yarar: 'Türkçe özet, büyük afişler, oyuncular, fragman ve listendeki benzer yapımlar.',
+    adim: ['Aşağıdaki düğmeyle TMDB\'yi aç, ücretsiz üye ol ve giriş yap.', 'API sayfasında kişisel kullanım için anahtar iste.', 'Verilen "API Key" metnini kopyalayıp buraya yapıştır.'] }
+];
+class Servis {
+  constructor(s) { this.s = s; }
+  ac(e) {
+    const s = this.s; e.appendChild(ustCubuk(s.ad, true));
+    const g = el('govde'); e.appendChild(g);
+    g.appendChild(el('', s.yarar, 'p'));
+    const ol = el('adimlar', undefined, 'ol'); s.adim.forEach(a => ol.appendChild(el('', a, 'li'))); g.appendChild(ol);
+    g.appendChild(dugme('btn', 'Siteyi aç', () => Native.openUrl(s.adres)));
+    const i = el('', undefined, 'input'); i.type = 'text'; i.placeholder = Native.hasKey(s.id) ? 'Kayıtlı. Değiştirmek için yenisini yapıştır' : 'API anahtarını yapıştır';
+    ['autocapitalize', 'autocorrect', 'autocomplete'].forEach(x => i.setAttribute(x, 'off')); i.spellcheck = false; i.setAttribute('aria-label', 'API anahtarı');
+    g.appendChild(i);
+    const h = el('err'), b = dugme('btn ana', 'Kaydet', () => {
+      if (!i.value.trim()) { h.textContent = 'Önce anahtarı yapıştır.'; return; }
+      h.textContent = ''; b.disabled = true; b.textContent = 'Deneniyor…'; Native.saveKey(s.id, i.value.trim());
+    });
+    b.style.marginTop = '12px'; g.appendChild(b); g.appendChild(h);
+    if (Native.hasKey(s.id)) g.appendChild(dugme('btn', 'Anahtarı sil', () => { Native.deleteKey(s.id); toast('Anahtar silindi'); key('back'); }));
+    window.anahtarSonucu = x => {
+      b.disabled = false; b.textContent = 'Kaydet';
+      if (x) { h.textContent = x; return; }
+      Object.keys(tmdbHavuzu).forEach(k => delete tmdbHavuzu[k]);
+      toast('Anahtar çalışıyor, kaydedildi'); if (yigin.length && yigin[yigin.length - 1].v === this) key('back');
+    };
+  }
+  kapat() { window.anahtarSonucu = null; }
 }
 class Giris {
   ac(e) {
@@ -365,6 +445,32 @@ class Giris {
     };
   }
   sonuc(h) { this.b.disabled = false; this.b.textContent = 'Giriş yap'; if (h) this.h.textContent = h; else { document.activeElement.blur(); kayitYukle(); basla(); } }
+}
+
+class Eklentiler {
+  ac(e) { this.e = e; this.ciz(); }
+  ciz() {
+    const e = this.e; e.innerHTML = ''; e.appendChild(ustCubuk('Altyazı eklentileri', true));
+    const g = el('govde'); e.appendChild(g);
+    g.appendChild(el('', 'Videoda Türkçe altyazı yoksa oynatıcıdaki Ses ve altyazı bölümünden bu eklentilerde arayabilirsin.', 'p'));
+    const l = el('eklentiler'); g.appendChild(l);
+    JSON.parse(Native.getAddons()).forEach((x, i) => {
+      const r = el('eklenti'), y = el('byazi'); y.appendChild(el('bad', x.ad)); y.appendChild(el('dim cut', x.sunucu)); r.appendChild(y);
+      r.appendChild(dugme('sil', 'Kaldır', () => sor(x.ad + ' kaldırılsın mı?', [['Vazgeç', () => {}], ['Kaldır', () => { Native.removeAddon(i); this.ciz(); }]])));
+      l.appendChild(r);
+    });
+    g.appendChild(el('baslik', 'Stremio altyazı eklentisi ekle', 'h2'));
+    const i = el('', undefined, 'input'); i.type = 'text'; i.inputMode = 'url'; i.placeholder = 'https://…/manifest.json'; i.setAttribute('aria-label', 'Eklenti bağlantısı');
+    ['autocapitalize', 'autocorrect', 'autocomplete'].forEach(x => i.setAttribute(x, 'off')); i.spellcheck = false; g.appendChild(i);
+    const h = el('err'), b = dugme('btn ana', 'Ekle', () => {
+      if (!i.value.trim()) { h.textContent = 'Önce eklenti bağlantısını yapıştır.'; return; }
+      h.textContent = ''; b.disabled = true; b.textContent = 'Kontrol ediliyor…'; Native.addAddon(i.value.trim());
+    });
+    b.style.marginTop = '12px'; g.appendChild(b); g.appendChild(h);
+    g.appendChild(el('dim kucuk', 'Eklentilerin yalnızca altyazıları kullanılır.'));
+    window.anahtarSonucu = x => { b.disabled = false; b.textContent = 'Ekle'; if (x) { h.textContent = x; return; } toast('Eklenti eklendi'); this.ciz(); };
+  }
+  kapat() { window.anahtarSonucu = null; }
 }
 
 /* ---------- Soru penceresi ---------- */
