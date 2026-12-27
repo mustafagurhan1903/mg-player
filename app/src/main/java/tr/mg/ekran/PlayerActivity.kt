@@ -99,6 +99,9 @@ class PlayerActivity : Activity() {
     private val cikarici = DefaultExtractorsFactory()
     private var sadeAc = false // dosyanın sonuna atlamadan, tek bağlantıyla aç
     private var acilisBasi = 0L
+    private var sonMb = 0.0
+    private var sonArtis = 0L
+    private var hizMbps = 0.0
     @Volatile private var sonKod = 0
     private var hataVar = false
     private var izlendi = false
@@ -479,6 +482,9 @@ class PlayerActivity : Activity() {
         sadeAc = false
         sonKod = 0
         acilisBasi = SystemClock.elapsedRealtime()
+        sonMb = 0.0
+        sonArtis = acilisBasi
+        hizMbps = 0.0
         sonrakiKapatildi = false
         sonrakiKart.visibility = View.GONE
         bildirim.visibility = View.GONE
@@ -569,13 +575,19 @@ class PlayerActivity : Activity() {
     /** Uzun süren açılışta dönen simge yerine ne olduğunu yazar, takılırsa yolu değiştirir. */
     private fun acilisiIzle(p: ExoPlayer) {
         if (acildi || hataVar || p.playbackState != Player.STATE_BUFFERING) return
-        val gecen = SystemClock.elapsedRealtime() - acilisBasi
+        val simdi = SystemClock.elapsedRealtime()
+        val gecen = simdi - acilisBasi
+        val gelen = olcum.mb - sonMb // son 1 saniyede inen
+        sonMb = olcum.mb
+        if (gelen > 0.01) sonArtis = simdi
+        hizMbps = if (hizMbps == 0.0) gelen * 8 else hizMbps * 0.7 + gelen * 8 * 0.3
+        val durgun = simdi - sonArtis // veri akıyorsa yavaş da olsa bekle, baştan başlama
         if (gecen < 5000) return
-        if (!canli && !sadeAc && (olcum.araliksiz || gecen > 25_000)) {
+        if (!canli && !sadeAc && (olcum.araliksiz || (gecen > 25_000 && durgun > 12_000))) {
             sadeAc = true
             p.stop()
             kaynakAc(p)
-        } else if (gecen > (if (canli) 40_000 else 75_000)) {
+        } else if (gecen > 40_000 && durgun > 30_000) {
             p.stop()
             return hataGoster((if (olcum.yanitVar) "Sunucu yanıt verdi ama video başlamadı." else "Sunucu yanıt vermiyor.") + kodMetni())
         }
@@ -583,7 +595,7 @@ class PlayerActivity : Activity() {
         mesaj(when {
             sonKod >= 400 && !olcum.yanitVar -> "Sunucu isteği reddetti, yeniden deneniyor · $sn sn${kodMetni()}"
             !olcum.yanitVar -> "Sunucunun yanıtı bekleniyor · $sn sn"
-            else -> "Yükleniyor · $sn sn · " + String.format(Locale("tr"), "%.1f MB", olcum.mb)
+            else -> "Yükleniyor · $sn sn · " + String.format(Locale("tr"), "%.1f MB · hız %.1f Mbps", olcum.mb, hizMbps)
         }, 0)
     }
 
