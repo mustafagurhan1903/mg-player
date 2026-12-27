@@ -1,0 +1,31 @@
+# MG Player
+
+Android telefon ve Android TV için Xtream oynatıcısı. İçinde kanal veya film yoktur; kendi yasal aboneliğinle çalışır.
+Android 6 ve üstü. Telefonda dokunmatik, TV'de kumandalı görünüm kendiliğinden açılır (Ayarlar'dan değiştirilebilir).
+
+## Kurulum
+
+1. Bu deponun **Releases** sayfasını telefonun tarayıcısında aç, en üstteki `.apk` dosyasını indir.
+2. Dosyaya dokun, tarayıcıya "bilinmeyen uygulama yükleme" izni ver, kur.
+
+Güncellemede yeni APK'yı eskisinin üstüne kur; kaldığın yerler ve favoriler silinmez.
+
+## Oynatıcı
+
+| Cihaz | Hareket | İş |
+|---|---|---|
+| Telefon | Sola / sağa çift dokun | 10 sn sar |
+| Telefon | Ortaya çift dokun | Duraklat / oynat |
+| Telefon | Sağda yukarı-aşağı kaydır | Ses |
+| Telefon | Solda yukarı-aşağı kaydır | Parlaklık |
+| Telefon | Ana ekrana dön | Küçük pencere |
+| TV | Sol / Sağ | 10 sn sar, basılı tutunca hızlanır |
+| TV | OK | Duraklat; canlı yayında kanal listesi |
+| TV | Yukarı / Aşağı | Canlı yayında kanal değiştir |
+| TV | Menülerde OK basılı tut | Favoriye ekle / çıkar |
+
+## Bilinmesi gerekenler
+
+- Hesap bilgisi cihazda şifreli saklanır. Sunucu adresi `http://` ise bilgiler ağda şifresiz gider; varsa `https://` kullan.
+- Kayıtlar yalnızca o cihazdadır, telefon ile TV arasında eşitlenmez.
+- `imza/kisisel.jks` yalnızca kişisel kullanım içindir, uygulamayı mağazaya koymaya uygun değildir.

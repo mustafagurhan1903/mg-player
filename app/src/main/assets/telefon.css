@@ -1,0 +1,94 @@
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: #0b0f14; color: #eef2f5; }
+body { font-family: Roboto, "Noto Sans", sans-serif; font-size: 15px; line-height: 1.4; -webkit-user-select: none; user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; text-align: left; }
+.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dim { color: #9fb0bd; }
+.err { color: #ff8f7a; }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+#sayfa { position: absolute; top: 0; left: 0; right: 0; bottom: 60px; }
+.ekran { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; background: #0b0f14; padding-bottom: 24px; }
+.ekran.gizli { display: none; }
+#katman .ekran { z-index: 10; }
+
+#alt { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; display: flex; background: #121922; }
+#alt button { flex: 1; text-align: center; font-size: 12px; color: #9fb0bd; padding-top: 8px; }
+#alt svg { margin: 0 auto 2px; }
+#alt .cur { color: #ffb238; }
+
+.ust { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; height: 56px; padding: 0 4px 0 16px; background: #0b0f14; }
+.ust h1 { flex: 1; min-width: 0; font-size: 22px; font-weight: 700; }
+.ust h1 b { color: #ffb238; }
+.ikon { width: 48px; height: 48px; padding: 12px; flex: none; }
+.ust .ikon:first-child { margin-left: -12px; }
+.msg { padding: 40px 24px; text-align: center; color: #9fb0bd; }
+
+.satir { min-height: 238px; margin-top: 12px; }
+.satir.genis { min-height: 164px; }
+.satir > button, .satir > h2 { display: flex; width: 100%; min-height: 44px; align-items: center; padding: 0 16px; font-size: 17px; font-weight: 600; }
+.satir > button span:first-child { flex: 1; min-width: 0; }
+.satir > button .dim { font-size: 14px; font-weight: 400; margin-left: 12px; }
+.kay { display: flex; overflow-x: auto; padding: 0 6px 0 16px; }
+.kay::-webkit-scrollbar { display: none; }
+
+.kart { position: relative; display: block; flex: none; width: 118px; height: 177px; margin-right: 10px; border-radius: 6px; overflow: hidden; background: #1a2430; }
+.kart img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.kart .ph { position: absolute; top: 10px; left: 10px; right: 10px; font-size: 14px; max-height: 100px; overflow: hidden; color: #cdd7de; }
+.kart.w { width: 208px; height: 117px; }
+.kart.w.l img { object-fit: contain; padding: 14px 40px 44px; }
+.cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 10px 9px; font-size: 14px; background: linear-gradient(0deg, rgba(5,8,11,.95) 40%, rgba(5,8,11,0)); }
+.cap .dim { font-size: 12px; }
+.nokta { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 10px; background: linear-gradient(225deg, rgba(5,8,11,.8), rgba(5,8,11,0) 70%); }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.25); }
+.bar i { display: block; height: 100%; background: #ffb238; }
+
+.izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-gap: 10px; padding: 8px 16px; }
+.izgara .kart { width: 100%; height: 0; padding-top: 150%; margin: 0; }
+
+.cipler { position: sticky; top: 56px; z-index: 3; display: flex; overflow-x: auto; padding: 4px 8px 10px 16px; background: #0b0f14; }
+.cipler::-webkit-scrollbar { display: none; }
+.cip { flex: none; height: 40px; padding: 0 16px; margin-right: 8px; border-radius: 20px; background: #1a2430; white-space: nowrap; }
+.cip.cur { background: #ffb238; color: #14100a; }
+.kanal { display: flex; align-items: center; height: 64px; padding-left: 16px; }
+.kanal .logo { position: relative; flex: none; width: 60px; height: 42px; margin-right: 14px; border-radius: 6px; background: #1a2430; overflow: hidden; }
+.kanal .logo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+.kanal .ad { flex: 1; min-width: 0; height: 64px; display: flex; align-items: center; }
+.yildiz { color: #9fb0bd; }
+.yildiz.dolu { color: #ffb238; }
+.yildiz.dolu svg { fill: currentColor; }
+
+.kapak { position: relative; height: 56vw; max-height: 360px; background: #121922 center 20% / cover; }
+.kapak:after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; background: linear-gradient(0deg, #0b0f14, rgba(11,15,20,0)); }
+.kapak .ikon { position: absolute; z-index: 2; top: 6px; background: rgba(5,8,11,.6); border-radius: 24px; }
+.govde { padding: 0 16px; }
+.govde h1 { font-size: 27px; line-height: 1.2; }
+.govde .meta { color: #ffb238; margin: 8px 0 16px; }
+.btn { position: relative; display: block; width: 100%; min-height: 50px; padding: 12px 16px; margin-bottom: 10px; border-radius: 8px; background: #1f2b38; font-weight: 600; text-align: center; overflow: hidden; }
+.btn.ana { background: #ffb238; color: #14100a; }
+.btn.ana .bar { background: rgba(20,16,10,.25); }
+.btn.ana .bar i { background: #14100a; }
+.govde p { margin-top: 12px; color: #cdd7de; }
+.govde .cast { font-size: 14px; color: #9fb0bd; }
+.sezon { position: static; margin: 20px -16px 4px; }
+.bolum { position: relative; display: block; width: 100%; padding: 12px 14px; margin-bottom: 8px; border-radius: 8px; background: #161f29; overflow: hidden; }
+.bolum .dim { font-size: 13px; }
+
+input { width: 100%; height: 50px; padding: 0 14px; font: inherit; font-size: 16px; color: #eef2f5; background: #121922; border: 1px solid #34465a; border-radius: 8px; outline: none; -webkit-user-select: text; user-select: text; }
+input:focus { border-color: #ffb238; }
+input::placeholder { color: #9fb0bd; }
+.aramakutu { position: sticky; top: 0; z-index: 4; padding: 10px 16px; background: #0b0f14; }
+.giris { padding: 9vh 24px 24px; max-width: 480px; margin: 0 auto; }
+.giris .logo { font-size: 38px; font-weight: 800; }
+.giris .logo b { color: #ffb238; }
+.giris label { display: block; margin: 18px 0 6px; color: #9fb0bd; }
+.giris .btn { margin-top: 26px; }
+.sifre { position: relative; }
+.sifre button { position: absolute; right: 0; top: 0; height: 50px; padding: 0 14px; color: #ffb238; }
+
+#modal { display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(5,8,11,.75); z-index: 20; }
+#modal.show { display: block; }
+#modal .box { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 16px 12px; background: #121922; border-radius: 14px 14px 0 0; }
+#modal h2 { font-size: 18px; margin-bottom: 18px; line-height: 1.35; }
+#toast { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: 88%; padding: 11px 18px; background: #eef2f5; color: #14100a; border-radius: 8px; opacity: 0; transition: opacity .2s; z-index: 30; pointer-events: none; }
+#toast.show { opacity: 1; }

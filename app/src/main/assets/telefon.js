@@ -1,0 +1,369 @@
+'use strict';
+/* Telefon ve tablet arayüzü: alt sekmeler, parmakla kaydırılan listeler. */
+
+const SIMGE = {
+  ev: 'M3 11l9-8l9 8v10h-6v-6H9v6H3z', tv: 'M3 7h18v13H3zM8 2l4 5l4-5', film: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h5M16 12h5',
+  dizi: 'M7 3h14v11H7zM3 8v11h14', ara: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21',
+  yildiz: 'M12 3l2.8 5.800l6.2.9l-4.5 4.4l1 6.3L12 17.4l-5.500 3l1-6.3L3 9.7l6.200-.9z',
+  ayar: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', geri: 'M15 5l-7 7l7 7', nokta: 'M12 5v.01M12 12v.01M12 19v.01'
+};
+function simge(ad) {
+  const n = 'http://www.w3.org/2000/svg', s = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', SIMGE[ad]); s.appendChild(p); return s;
+}
+function dugme(sinif, yazi, is) { const b = el(sinif, yazi, 'button'); b.onclick = is; return b; }
+function ikon(ad, etiket, is, sinif) { const b = dugme('ikon' + (sinif ? ' ' + sinif : ''), undefined, is); b.setAttribute('aria-label', etiket); b.appendChild(simge(ad)); return b; }
+function yildiz(it, sonra) {
+  const b = ikon('yildiz', 'Favori', () => { favDegistir(it); boya(); if (sonra) sonra(); }, 'yildiz');
+  const boya = () => b.classList.toggle('dolu', favMi(it));
+  boya(); return b;
+}
+
+
+/* Uzun listeleri kaydırdıkça ekler */
+function parcaParca(ekran, kap, liste, yap, adet) {
+  let i = 0;
+  const son = el(''); son.style.height = '1px';
+  const g = new IntersectionObserver(x => { if (x.some(e => e.isIntersecting)) ekle(); }, { root: ekran, rootMargin: '900px' });
+  function ekle() {
+    const f = document.createDocumentFragment(), b = Math.min(liste.length, i + adet);
+    for (; i < b; i++) f.appendChild(yap(liste[i]));
+    kap.appendChild(f);
+    g.unobserve(son);
+    if (i < liste.length) g.observe(son); // Hâlâ görünüyorsa yeniden tetiklenir
+  }
+  kap.parentNode.insertBefore(son, kap.nextSibling);
+  ekle();
+  return () => { g.disconnect(); if (son.parentNode) son.parentNode.removeChild(son); };
+}
+
+function ac(it, liste) {
+  if (it.p) devamEt(it.p);
+  else if (it.t === 'l') kanalOynat(it, liste);
+  else katmanAc(new Detay(it));
+}
+function kart(it, genis) {
+  const k = dugme('kart' + (genis ? ' w' : '') + (it.t === 'l' ? ' l' : ''), undefined, () => ac(it)), p = it.p;
+  if (!genis) k.appendChild(el('ph', it.n));
+  resim(k, (genis && it.bd) || it.img);
+  if (genis) {
+    const c = el('cap'); c.appendChild(el('cut', it.n));
+    if (p) c.appendChild(el('dim cut', p.type === 's' ? bolumAdi(p) + (p.pos ? ' · ' + kalanMetni(p) : ' · Sıradaki bölüm') : kalanMetni(p)));
+    k.appendChild(c);
+  }
+  if (p && p.dur) k.appendChild(cubuk(yuzde(p)));
+  if (p) {
+    const n = el('nokta'); n.appendChild(simge('nokta')); n.setAttribute('aria-label', 'Seçenekler');
+    n.onclick = e => {
+      e.stopPropagation();
+      sor(it.n, [
+        ['Ayrıntıları aç', () => katmanAc(new Detay({ t: it.t, id: it.id, n: it.n, img: it.img, bd: it.bd, ext: p.ext }))],
+        ['Bu listeden kaldır', () => { Native.remove(p.type === 's' ? 'p:s:' + p.seriesId : 'p:m:' + p.id); kayitYukle(); tazele(); }],
+        ['Vazgeç', () => {}]
+      ]);
+    };
+    k.appendChild(n);
+  }
+  return k;
+}
+/* Satır ekrana yaklaşınca doldurulur */
+let gozcu = null;
+function satir(kap, s) {
+  const d = el('satir' + (s.genis ? ' genis' : ''));
+  if (s.tumu) { const b = dugme('', undefined, s.tumu); b.appendChild(el('cut', s.ad, 'span')); b.appendChild(el('dim', 'Tümü (' + s.items.length + ')', 'span')); d.appendChild(b); }
+  else d.appendChild(el('', s.ad, 'h2'));
+  const y = el('kay'); d.appendChild(y); kap.appendChild(d);
+  d.doldur = () => s.items.slice(0, 20).forEach(it => y.appendChild(kart(it, s.genis)));
+  if (!gozcu) gozcu = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { gozcu.unobserve(e.target); e.target.doldur(); } }), { rootMargin: '500px' });
+  gozcu.observe(d);
+}
+function ustCubuk(baslik, geri) {
+  const u = el('ust');
+  if (geri) u.appendChild(ikon('geri', 'Geri', () => key('back')));
+  const h = el('cut', baslik || '', 'h1');
+  if (!baslik) { h.appendChild(el('', 'MG', 'b')); h.appendChild(document.createTextNode(' Player')); }
+  u.appendChild(h);
+  if (!geri) {
+    u.appendChild(ikon('yildiz', 'Favoriler', () => katmanAc(new Favoriler())));
+    u.appendChild(ikon('ayar', 'Ayarlar', () => katmanAc(new Ayarlar())));
+  }
+  return u;
+}
+const ALINAMADI = 'Liste alınamadı. İnternetini kontrol et.';
+function hataKutusu(kap, tekrar) {
+  const m = el('msg', ALINAMADI); const b = dugme('btn', 'Yeniden dene', tekrar); b.style.marginTop = '18px'; m.appendChild(b); kap.appendChild(m);
+}
+
+/* ---------- Ekranlar ---------- */
+class AnaSayfa {
+  ac(e) { this.e = e; e.appendChild(ustCubuk()); this.g = el(''); e.appendChild(this.g); this.yeni = {}; this.yukle(); }
+  yukle() {
+    this.hata = 0; this.bekleyen = 2; this.ciz();
+    ['m', 's'].forEach(t => yukle(t).then(d => { this.yeni[t] = d.liste.slice().sort((a, b) => b.a - a.a).slice(0, 20); }, () => { this.hata++; }).then(() => { this.bekleyen--; this.ciz(); }));
+  }
+  ciz() {
+    const y = this.e.scrollTop; this.g.innerHTML = '';
+    const s = [
+      { ad: 'Kaldığın yerden devam et', genis: true, items: kayitGrubu('p:').map(p => ({ t: p.type, id: p.type === 's' ? p.seriesId : p.id, n: p.title, img: p.img, bd: p.bd, p })) },
+      { ad: 'Yeni eklenen filmler', items: this.yeni.m || [] },
+      { ad: 'Yeni eklenen diziler', items: this.yeni.s || [] },
+      { ad: 'Son izlediğin kanallar', genis: true, items: kayitGrubu('r:').slice(0, 15).map(r => ({ t: 'l', id: r.id, n: r.title, img: r.img, cat: r.cat })) }
+    ].filter(x => x.items.length);
+    s.forEach(x => satir(this.g, x));
+    if (this.hata) hataKutusu(this.g, () => this.yukle());
+    else if (this.bekleyen) this.g.appendChild(el('msg', 'Yükleniyor…'));
+    else if (!s.length) this.g.appendChild(el('msg', 'Bu hesapta film veya dizi yok. Kanallar Canlı TV sekmesinde.'));
+    this.e.scrollTop = y;
+  }
+  donus() { this.ciz(); }
+}
+class Katalog {
+  constructor(t) { this.t = t; }
+  ac(e) { e.appendChild(ustCubuk(TUR[this.t].ad)); this.g = el(''); e.appendChild(this.g); this.yukle(); }
+  yukle() {
+    this.g.innerHTML = ''; this.g.appendChild(el('msg', 'Yükleniyor…'));
+    yukle(this.t).then(d => {
+      this.g.innerHTML = '';
+      if (!d.kats.length) this.g.appendChild(el('msg', 'Bu hesapta içerik yok.'));
+      d.kats.forEach(k => satir(this.g, { ad: k.n, items: d.gruplar[k.id], tumu: () => katmanAc(new Izgara(k.n, d.gruplar[k.id])) }));
+    }, () => { this.g.innerHTML = ''; hataKutusu(this.g, () => this.yukle()); });
+  }
+}
+class Izgara {
+  constructor(ad, liste) { this.ad = ad; this.liste = liste; }
+  ac(e) { e.appendChild(ustCubuk(this.ad, true)); const g = el('izgara'); e.appendChild(g); this.dur = parcaParca(e, g, this.liste, it => kart(it), 45); }
+  kapat() { this.dur(); }
+}
+function kanalSatiri(x, liste, sonra) {
+  const r = el('kanal'), l = el('logo'); resim(l, x.img);
+  const a = dugme('ad', undefined, () => kanalOynat(x, liste)); a.appendChild(el('cut', x.n, 'span'));
+  l.onclick = a.onclick;
+  r.appendChild(l); r.appendChild(a); r.appendChild(yildiz(x, sonra)); return r;
+}
+class CanliTv {
+  ac(e) { this.e = e; e.appendChild(ustCubuk('Canlı TV')); this.c = el('cipler'); this.g = el(''); e.appendChild(this.c); e.appendChild(this.g); this.yukle(); }
+  yukle() {
+    this.g.innerHTML = ''; this.g.appendChild(el('msg', 'Yükleniyor…'));
+    yukle('l').then(d => { this.d = d; this.sec = d.kats.length ? d.kats[0].id : ''; this.ciz(); }, () => { this.g.innerHTML = ''; hataKutusu(this.g, () => this.yukle()); });
+  }
+  ciz() {
+    const kats = (kayitGrubu('f:l:').length ? [{ id: '*', n: '★ Favoriler' }] : []).concat(this.d.kats);
+    const x = this.c.scrollLeft; this.c.innerHTML = '';
+    if (!kats.some(k => k.id === this.sec)) this.sec = kats.length ? kats[0].id : '';
+    kats.forEach(k => this.c.appendChild(dugme('cip' + (k.id === this.sec ? ' cur' : ''), k.n, () => { this.sec = k.id; this.ciz(); this.e.scrollTop = 0; })));
+    this.c.scrollLeft = x;
+    if (this.dur) this.dur();
+    this.g.innerHTML = '';
+    const l = this.sec === '*' ? kayitGrubu('f:l:') : this.d.gruplar[this.sec] || [];
+    if (!l.length) this.g.appendChild(el('msg', 'Bu hesapta kanal yok.'));
+    const kap = el(''); this.g.appendChild(kap);
+    this.dur = parcaParca(this.e, kap, l, k => kanalSatiri(k, l), 40);
+  }
+  goster() { if (this.d) { const y = this.e.scrollTop; if (this.sec === '*' || !!kayitGrubu('f:l:').length !== (this.c.firstChild && this.c.firstChild.textContent === '★ Favoriler')) { this.ciz(); this.e.scrollTop = y; } } }
+}
+class Arama {
+  ac(e) {
+    const k = el('aramakutu'), i = this.i = el('', undefined, 'input');
+    i.type = 'search'; i.placeholder = 'Film, dizi veya kanal ara'; i.setAttribute('autocomplete', 'off');
+    k.appendChild(i); e.appendChild(k); this.g = el(''); e.appendChild(this.g);
+    i.oninput = () => { clearTimeout(this.z); this.z = setTimeout(() => this.ara(), 250); };
+    i.onkeydown = x => { if (x.key === 'Enter') i.blur(); };
+    this.ara();
+  }
+  goster() { if (!this.i.value) this.i.focus(); }
+  async ara() {
+    const q = this.i.value, no = this.no = (this.no || 0) + 1;
+    if (sade(q).trim().length < 2) { this.g.innerHTML = ''; this.g.appendChild(el('msg', 'En az iki harf yaz.')); return; }
+    if (!this.g.querySelector('.kart,.kanal')) { this.g.innerHTML = ''; this.g.appendChild(el('msg', 'Aranıyor…')); }
+    const r = await ara(q);
+    if (no !== this.no) return;
+    this.g.innerHTML = '';
+    if (r.hata === 3) return hataKutusu(this.g, () => this.ara());
+    if (!r.son.length) this.g.appendChild(el('msg', 'Sonuç bulunamadı.'));
+    [['m', 'Filmler'], ['s', 'Diziler']].forEach(x => {
+      const l = r.son.filter(it => it.t === x[0]);
+      if (l.length) satir(this.g, { ad: x[1], items: l, tumu: () => katmanAc(new Izgara(x[1] + ': ' + q, l)) });
+    });
+    const kn = r.son.filter(it => it.t === 'l');
+    if (kn.length) { const s = el('satir'); s.appendChild(el('', 'Kanallar', 'h2')); kn.forEach(x => s.appendChild(kanalSatiri(x))); this.g.appendChild(s); }
+  }
+}
+class Favoriler {
+  ac(e) { this.e = e; e.appendChild(ustCubuk('Favoriler', true)); this.g = el(''); e.appendChild(this.g); this.ciz(); }
+  ciz() {
+    const f = kayitGrubu('f:'), y = this.e.scrollTop; this.g.innerHTML = '';
+    if (!f.length) this.g.appendChild(el('msg', 'Henüz favorin yok. Film, dizi veya kanalın yanındaki yıldıza dokun, buraya eklensin.'));
+    [['m', 'Filmler'], ['s', 'Diziler']].forEach(x => {
+      const l = f.filter(i => i.t === x[0]);
+      if (l.length) satir(this.g, { ad: x[1], items: l, tumu: () => katmanAc(new Izgara('Favori ' + x[1].toLocaleLowerCase('tr'), l)) });
+    });
+    const kn = f.filter(i => i.t === 'l');
+    if (kn.length) { const s = el('satir'); s.appendChild(el('', 'Kanallar', 'h2')); kn.forEach(x => s.appendChild(kanalSatiri(x, kn, () => this.ciz()))); this.g.appendChild(s); }
+    this.e.scrollTop = y;
+  }
+  donus() { this.ciz(); }
+}
+class Detay {
+  constructor(it) { this.it = it; this.bilgi = {}; this.bolumler = []; }
+  async ac(e) {
+    this.e = e; this.ciz();
+    try {
+      if (this.it.t === 'm') this.bilgi = await filmBilgisi(this.it.id);
+      else {
+        const r = await diziBilgisi(this.it);
+        this.bilgi = r.bilgi; this.bolumler = r.bolumler; if (!this.it.img) this.it.img = r.kapak;
+        this.sezonaGit(); this.hazir = true;
+      }
+      if (this.bilgi.bd) this.it.bd = this.bilgi.bd;
+    } catch (x) { this.hata = 'Ayrıntılar alınamadı.'; }
+    this.ciz();
+  }
+  ilerleme() { return kayit[(this.it.t === 'm' ? 'p:m:' : 'p:s:') + this.it.id]; }
+  sezonaGit() {
+    const p = this.ilerleme(), b = (p && this.bolumler.find(x => x.id === p.id)) || this.bolumler[0];
+    this.sezon = b ? b.season : 1;
+  }
+  ciz() {
+    const it = this.it, b = this.bilgi, e = this.e, y = e.scrollTop, p = this.ilerleme();
+    const eskiKay = this.cip ? this.cip.scrollLeft : 0;
+    e.innerHTML = '';
+    const kp = el('kapak'), u = b.bd || it.bd || it.img;
+    if (u) kp.style.backgroundImage = 'url("' + encodeURI(decodeSafe(u)).replace(/"/g, '%22') + '")';
+    const g1 = ikon('geri', 'Geri', () => key('back')); g1.style.left = '8px';
+    const g2 = yildiz(it); g2.style.right = '8px';
+    kp.appendChild(g1); kp.appendChild(g2); e.appendChild(kp);
+    const g = el('govde'); e.appendChild(g);
+    g.appendChild(el('', it.n, 'h1'));
+    g.appendChild(el('meta', [b.y || it.y, it.r ? 'Puan ' + it.r.toFixed(1) : '', b.dk ? b.dk + ' dk' : '', b.tur].filter(Boolean).join(' · ')));
+    const ana = (ad, is, yz) => { const d = dugme('btn ana', ad, is); if (yz) d.appendChild(cubuk(yz)); g.appendChild(d); };
+    if (it.t === 'm') {
+      if (p) { ana('Devam et · ' + kalanMetni(p), () => filmOynat(it, p.pos), yuzde(p)); g.appendChild(dugme('btn', 'Baştan başlat', () => filmOynat(it, 0))); }
+      else ana('Oynat', () => filmOynat(it, 0));
+    } else if (this.bolumler.length) {
+      const i = p ? this.bolumler.findIndex(x => x.id === p.id) : -1;
+      if (i >= 0) ana((p.pos ? 'Devam et · ' : 'Sıradaki bölüm · ') + bolumAdi(p), () => bolumOynat(it, this.bolumler, i, p.pos), yuzde(p));
+      else ana('İlk bölümü oynat', () => bolumOynat(it, this.bolumler, 0, 0));
+    }
+    if (this.hata) g.appendChild(el('err', this.hata));
+    const pl = b.plot || it.plot; if (pl) g.appendChild(el('', pl, 'p'));
+    if (b.cast) g.appendChild(el('cast', 'Oyuncular: ' + b.cast, 'p'));
+    if (it.t === 's' && !this.hata) {
+      if (!this.hazir) g.appendChild(el('msg', 'Bölümler yükleniyor…'));
+      else if (!this.bolumler.length) g.appendChild(el('msg', 'Bu dizide henüz bölüm yok.'));
+      else this.bolumlerCiz(g);
+    }
+    if (this.cip) this.cip.scrollLeft = eskiKay;
+    e.scrollTop = y;
+  }
+  bolumlerCiz(g) {
+    const c = this.cip = el('cipler sezon');
+    this.bolumler.map(x => x.season).filter((s, i, a) => a.indexOf(s) === i).forEach(s => c.appendChild(dugme('cip' + (s === this.sezon ? ' cur' : ''), 'Sezon ' + s, () => { this.sezon = s; this.ciz(); })));
+    g.appendChild(c);
+    this.bolumler.forEach((x, i) => {
+      if (x.season !== this.sezon) return;
+      const p = kayit['e:' + x.id], k = dugme('bolum', undefined, () => bolumOynat(this.it, this.bolumler, i, p && !p.done ? p.pos : 0));
+      k.appendChild(el('cut', bolumBasligi(x)));
+      k.appendChild(el('dim', p && p.done ? '✓ İzlendi' : p && p.dur ? kalanMetni(p) : x.dk ? x.dk + ' dk' : 'Bölüm ' + x.ep));
+      if (p && p.dur && !p.done) k.appendChild(cubuk(yuzde(p)));
+      g.appendChild(k);
+    });
+  }
+  donus() { if (this.bolumler.length) this.sezonaGit(); this.ciz(); }
+}
+class Ayarlar {
+  ac(e) {
+    e.appendChild(ustCubuk('Ayarlar', true));
+    const g = el('govde'), b = el('meta', 'Hesap bilgisi alınıyor…'); g.appendChild(b); e.appendChild(g);
+    api({}).then(r => {
+      const u = (r && r.user_info) || {}, t = num(u.exp_date);
+      b.textContent = 'Abonelik bitişi: ' + (t ? new Date(t * 1000).toLocaleDateString('tr-TR') : 'belirtilmemiş') + (u.max_connections ? ' · Aynı anda izleme hakkı: ' + str(u.max_connections) : '');
+    }).catch(() => { b.textContent = 'Hesap bilgisi alınamadı.'; });
+    [
+      ['Listeleri yenile', () => { Native.clearCache(); Object.keys(havuz).forEach(k => delete havuz[k]); basla(); toast('Listeler yeniden indiriliyor'); }],
+      ['İzleme geçmişini sil', () => sor('Kaldığın yerler, izlenen bölümler ve son kanallar silinsin mi?', [['Vazgeç', () => {}], ['Sil', () => { Native.clearHistory(); kayitYukle(); tazele(); toast('İzleme geçmişi silindi'); }]])],
+      ['TV görünümüne geç', () => sor('Bu görünüm kumanda içindir. Geri dönmek için TV görünümündeki Ayarlar\'ı kullanırsın.', [['Vazgeç', () => {}], ['Geç', () => Native.setTv(true)]])],
+      ['Hesaptan çık', () => sor('Hesaptan çıkılsın mı? Bu hesabın favorileri ve kaldığın yerler cihazda kalır.', [['Vazgeç', () => {}], ['Çık', () => { Native.logout(); location.reload(); }]])]
+    ].forEach(x => g.appendChild(dugme('btn', x[0], x[1])));
+  }
+}
+class Giris {
+  ac(e) {
+    const g = el('giris', undefined, 'form'); e.appendChild(g);
+    const l = el('logo'); l.appendChild(el('', 'MG', 'b')); l.appendChild(document.createTextNode(' Player')); g.appendChild(l);
+    g.appendChild(el('dim', 'Xtream hesabınla giriş yap'));
+    const alan = (ad, tip, ornek) => {
+      const a = el('', ad, 'label'), i = el('', undefined, 'input'); i.type = tip; i.placeholder = ornek || ''; a.htmlFor = i.id = 'g' + g.children.length;
+      ['autocapitalize', 'autocorrect', 'autocomplete'].forEach(x => i.setAttribute(x, 'off')); i.spellcheck = false;
+      g.appendChild(a); return i;
+    };
+    this.s = alan('Sunucu adresi', 'text', 'http://sunucu:port'); this.s.inputMode = 'url'; g.appendChild(this.s);
+    this.k = alan('Kullanıcı adı', 'text'); g.appendChild(this.k);
+    this.p = alan('Şifre', 'password');
+    const w = el('sifre'); w.appendChild(this.p);
+    const go = dugme('', 'Göster', () => { const a = this.p.type === 'password'; this.p.type = a ? 'text' : 'password'; go.textContent = a ? 'Gizle' : 'Göster'; }); go.type = 'button';
+    w.appendChild(go); g.appendChild(w);
+    this.b = el('btn ana', 'Giriş yap', 'button'); g.appendChild(this.b);
+    this.h = el('err'); g.appendChild(this.h);
+    g.onsubmit = x => {
+      x.preventDefault();
+      if (this.b.disabled) return;
+      if (!this.s.value.trim() || !this.k.value.trim() || !this.p.value) { this.h.textContent = 'Üç alanı da doldur.'; return; }
+      this.h.textContent = ''; this.b.disabled = true; this.b.textContent = 'Bağlanıyor…';
+      Native.login(this.s.value.trim(), this.k.value.trim(), this.p.value);
+    };
+  }
+  sonuc(h) { this.b.disabled = false; this.b.textContent = 'Giriş yap'; if (h) this.h.textContent = h; else { document.activeElement.blur(); kayitYukle(); basla(); } }
+}
+
+/* ---------- Soru penceresi ---------- */
+let soruAcik = false;
+function sor(baslik, sec) {
+  const m = $('modal'), b = el('box'); m.innerHTML = ''; soruAcik = true;
+  b.appendChild(el('', baslik, 'h2'));
+  sec.forEach(s => b.appendChild(dugme('btn', s[0], () => { soruKapat(); s[1](); })));
+  b.onclick = e => e.stopPropagation(); m.onclick = soruKapat;
+  m.appendChild(b); m.className = 'show';
+}
+function soruKapat() { soruAcik = false; $('modal').className = ''; }
+
+/* ---------- Gezinme ---------- */
+const SEKME = [['ev', 'Ana sayfa', () => new AnaSayfa()], ['tv', 'Canlı TV', () => new CanliTv()], ['film', 'Filmler', () => new Katalog('m')], ['dizi', 'Diziler', () => new Katalog('s')], ['ara', 'Ara', () => new Arama()]];
+let sekmeler = [], secili = 0, yigin = [], giris = null;
+function sekme(i) {
+  if (i === secili && sekmeler[i]) sekmeler[i].e.scrollTop = 0;
+  secili = i;
+  if (!sekmeler[i]) { const v = SEKME[i][2](), e = el('ekran'); $('sayfa').appendChild(e); sekmeler[i] = { v, e }; v.ac(e); }
+  sekmeler.forEach((s, j) => s && s.e.classList.toggle('gizli', j !== i));
+  [].forEach.call($('alt').children, (b, j) => b.classList.toggle('cur', j === i));
+  if (sekmeler[i].v.goster) sekmeler[i].v.goster();
+}
+function katmanAc(v) {
+  if (document.activeElement) document.activeElement.blur();
+  const e = el('ekran'); $('katman').appendChild(e); yigin.push({ v, e }); v.ac(e);
+}
+function katmanKapat() { const u = yigin.pop(); if (u.v.kapat) u.v.kapat(); $('katman').removeChild(u.e); }
+/* Kayıtlar değişince görünen ekranları günceller */
+function tazele() { sekmeler.concat(yigin).forEach(s => { if (s && s.v.donus) s.v.donus(); }); if (sekmeler[1]) sekmeler[1].v.goster(); }
+function basla() {
+  giris = null;
+  while (yigin.length) katmanKapat();
+  sekmeler = []; $('sayfa').innerHTML = ''; $('alt').innerHTML = ''; $('alt').style.display = '';
+  SEKME.forEach((s, i) => { const b = dugme('', undefined, () => sekme(i)); b.appendChild(simge(s[0])); b.appendChild(el('', s[1], 'span')); $('alt').appendChild(b); });
+  sekme(0);
+}
+
+/* MainActivity'nin çağırdığı işlevler */
+window.key = k => {
+  if (k !== 'back') return;
+  if (soruAcik) return soruKapat();
+  if (giris) return Native.exit();
+  if (yigin.length) { katmanKapat(); const u = yigin.length ? yigin[yigin.length - 1] : sekmeler[secili]; if (u.v.donus) u.v.donus(); else if (u.v.goster && secili !== 4) u.v.goster(); return; }
+  if (secili) return sekme(0);
+  Native.exit();
+};
+window.harf = () => {};
+window.girisSonucu = h => { if (giris) giris.sonuc(h); };
+window.oynaticidanDonus = () => { if (giris) return; kayitYukle(); tazele(); };
+
+if (Native.hasAccount()) { kayitYukle(); basla(); }
+else { $('alt').style.display = 'none'; giris = new Giris(); const e = el('ekran'); $('sayfa').appendChild(e); giris.ac(e); }
