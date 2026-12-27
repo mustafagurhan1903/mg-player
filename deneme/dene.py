@@ -32,11 +32,12 @@ def oynuyor():
     s = adb('shell', 'dumpsys', 'media.audio_flinger'); a = adb('shell', 'dumpsys', 'activity', 'activities'); return 'PlayerActivity' in a[:a.find('ResumedActivity') + 4000 if 'ResumedActivity' in a else 4000]
 def sayfa(): m = re.findall(r'ResumedActivity[^\n]*', adb('shell', 'dumpsys', 'activity', 'activities')); return ' '.join(m)
 
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(40); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS')
 adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'); adb('logcat', '-c'); adb('shell', 'am', 'start', '-n', 'tr.mg.ekran/.MainActivity'); time.sleep(6)
 cek('01_giris')
 tik('Sunucu adresi', tam=False); yaz('http://10.0.2.2:8080'); tik('Kullanıcı adı'); yaz('ali'); tik('Şifre'); yaz('yanlis')
 tus('KEYCODE_BACK'); tik('Giriş yap'); time.sleep(3); bak('yanlış şifre uyarısı', bul('Kullanıcı adı veya şifre yanlış.')); cek('02_yanlis')
-tik('Göster'); p = bul('yanlis'); dok(*p); [tus('KEYCODE_DEL') for _ in range(7)]; yaz('gizli123'); tus('KEYCODE_BACK'); tik('Giriş yap'); time.sleep(8)
+tik('Göster'); p = bul('yanlis'); (dok(*p) if p else None); [tus('KEYCODE_DEL') for _ in range(7)]; yaz('gizli123'); tus('KEYCODE_BACK'); tik('Giriş yap'); time.sleep(8)
 cek('03_ana'); bak('ana sayfa', bul('Yeni eklenen filmler') or bul('Oynat'))
 tik('Ayrıntılar'); cek('04_film', 3); bak('film ayrıntısı', bul('Cast Away', tam=False))
 tik('Oynat'); cek('05_oynatici', 12); bak('oynatıcı açık', 'PlayerActivity' in sayfa()); dok(1100, 540); cek('06_dugmeler', 1)
