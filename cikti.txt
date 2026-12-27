@@ -1,0 +1,34 @@
+OK   yanlış şifre uyarısı
+OK   ana sayfa
+OK   film ayrıntısı
+OK   oynatıcı açık
+OK   Türkçe ses listede
+['Cast.Away.2000.720p.BluRay.DTS.x264-ESiR', 'Cast Away 2000', 'Cast.Away.2000.DVDRip.XviD.AC3-GRT', 'Cast Away', 'Cast.Away.2000.DVDrip.XviD.DTS.CD3-WAF']
+OK   gerçek altyazı araması
+OK   altyazı indirildi
+0510494 }
+12-27 19:55:27.060   396  1833 D audioserver: FGS Logger Transaction failed
+12-27 19:55:27.060   396  1833 D audioserver: -129
+12-27 19:55:27.091  5090  5118 D EGL_emulation: app_time_stats: avg=2710.54ms min=2710.54ms max=2710.54ms count=1
+12-27 19:55:27.253   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(9)
+12-27 19:55:27.317   396   506 D audioserver: FGS Logger Transaction failed
+12-27 19:55:27.317   396   506 D audioserver: -129
+12-27 19:55:27.346   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(2)
+12-27 19:55:27.394  5090  6360 D BufferPoolAccessor2.0: bufferpool2 0x71a4dbfaefb8 : 5(31457280 size) total buffers - 5(31457280 size) used buffers - 2149/2155 (recycle/alloc) - 6/2154 (fetch/transfer)
+12-27 19:55:27.929   475  6365 D BufferPoolAccessor2.0: bufferpool2 0x72b1115e05f8 : 5(10240 size) total buffers - 1(2048 size) used buffers - 3715/3720 (recycle/alloc) - 25/3719 (fetch/transfer)
+12-27 19:55:28.101   834   834 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-27 19:55:28.286  5090  5118 D EGL_emulation: app_time_stats: avg=597.46ms min=35.42ms max=1159.50ms count=2
+12-27 19:55:28.614   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(2)
+12-27 19:55:29.162  6805  6805 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-27 19:55:29.163  6805  6805 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-27 19:55:29.433     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-27 19:55:29.191   135   135 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-27 19:55:29.192  6805  6806 I Gralloc4: mapper 4.x is not supported
+12-27 19:55:29.294   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(18)
+12-27 19:55:29.364   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(3)
+12-27 19:55:29.588   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(1)
+12-27 19:55:29.684   396   506 D AudioFlinger: mixer(0x7fb8123e3930) throttle end: throttle time(11)
+12-27 19:55:30.153     0     0 I logd    : logdr: UID=2000 GID=2000 PID=6807 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-27 19:55:30.029  5090  6363 D BufferPoolAccessor2.0: bufferpool2 0x71a4dbfa4248 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3809/3814 (recycle/alloc) - 5/3813 (fetch/transfer)
+12-27 19:55:30.054   521  2021 D OomAdjuster: Not killing cached processes
+

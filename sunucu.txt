@@ -1,0 +1,23 @@
+hazır
+GET /player_api.php  200
+GET /player_api.php  200
+GET /player_api.php  200
+GET /player_api.php  200
+GET /player_api.php  200
+GET /player_api.php  200
+GET /player_api.php  200
+GET /player_api.php  200
+GET /p/52.jpg  200
+GET /p/51.jpg  200
+GET /p/50.jpg  200
+GET /p/53.jpg  200
+GET /p/77.jpg  200
+GET /p/2.jpg  200
+GET /p/77.jpg  200
+GET /p/1.jpg  200
+GET /p/0.jpg  200
+GET /player_api.php  200
+GET /b/7.jpg  200
+GET /movie/ali/gizli123/90001.mkv  200
+GET /movie/ali/gizli123/90001.mkv bytes=12995028- 206
+GET /movie/ali/gizli123/90001.mkv bytes=1072- 206
