@@ -53,6 +53,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -91,6 +93,10 @@ class PlayerActivity : Activity() {
     private var hls = false
     private var acildi = false
     private val olcum = Olcum()
+    private val cikarici = DefaultExtractorsFactory()
+    private var sadeAc = false // dosyanın sonuna atlamadan, tek bağlantıyla aç
+    private var acilisBasi = 0L
+    @Volatile private var sonKod = 0
     private var hataVar = false
     private var izlendi = false
     private var sonrakiKapatildi = false
@@ -343,7 +349,7 @@ class PlayerActivity : Activity() {
 
         kok.addView(gorunum, FrameLayout.LayoutParams(dolu, dolu))
         kok.addView(ust, FrameLayout.LayoutParams(dolu, sar, Gravity.TOP))
-        kok.addView(bildirim, FrameLayout.LayoutParams(sar, sar, Gravity.CENTER))
+        kok.addView(bildirim, FrameLayout.LayoutParams(sar, sar, Gravity.CENTER).apply { setMargins(dp(24), dp(130), dp(24), 0) })
         kok.addView(sonrakiKart, FrameLayout.LayoutParams(sar, sar, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(48), dp(110)) })
         kok.addView(liste, FrameLayout.LayoutParams(dp(380), dolu, Gravity.START))
         altCubuk = if (canli && !tv) canliDugmeler() else null
@@ -371,7 +377,7 @@ class PlayerActivity : Activity() {
         val http = DefaultHttpDataSource.Factory().setUserAgent(AJAN)
             .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(10000).setReadTimeoutMs(20000).setTransferListener(olcum)
         val p = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).setLoadErrorHandlingPolicy(HizliHata()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), cikarici).setLoadErrorHandlingPolicy(HizliHata()))
             // 1 saniyelik görüntü gelince başla; arkada 50 saniyeye kadar biriktir
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(50_000, 50_000, 1_000, 2_500).build())
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
@@ -413,6 +419,9 @@ class PlayerActivity : Activity() {
         hataVar = false
         acildi = false
         olcum.basla()
+        sadeAc = false
+        sonKod = 0
+        acilisBasi = SystemClock.elapsedRealtime()
         sonrakiKapatildi = false
         sonrakiKart.visibility = View.GONE
         bildirim.visibility = View.GONE
@@ -432,6 +441,7 @@ class PlayerActivity : Activity() {
             "m" -> hesap.film(id, uzanti)
             else -> hesap.bolum(id, uzanti)
         }
+        cikarici.setMatroskaExtractorFlags(if (sadeAc) MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES else 0)
         if (canli) p.setMediaItem(MediaItem.fromUri(adres)) else p.setMediaItem(MediaItem.fromUri(adres), konum)
         p.prepare()
         p.playWhenReady = true
@@ -461,6 +471,7 @@ class PlayerActivity : Activity() {
                 return
             }
             // Biçim cihazda desteklenmiyorsa tekrar denemek işe yaramaz
+            if (!canli && (sonKod == 404 || sonKod == 410)) return hataGoster("Bu video sağlayıcının sunucusunda bulunamadı (HTTP $sonKod).")
             if (e.errorCode in 4000..4999 && !canli) return hataGoster("Bu cihaz bu videonun biçimini oynatamıyor.")
             yenidenDene()
         }
@@ -468,22 +479,55 @@ class PlayerActivity : Activity() {
 
     private fun yenidenDene() {
         deneme++
-        if (deneme > 6) return hataGoster(if (canli) "Kanal şu an yayın vermiyor." else "Video açılamadı.")
+        if (deneme > (if (canli) 6 else 3)) return hataGoster((if (canli) "Kanal şu an yayın vermiyor." else "Video açılamadı.") + kodMetni())
+        if (!canli && !acildi && deneme == 2) sadeAc = true
         val bicimDegisti = canli && !acildi
         if (bicimDegisti) hls = !hls // ts açılmazsa hemen m3u8 ile, sonra tersiyle dene
-        if (deneme > 1) mesaj("Bağlantı koptu, yeniden bağlanılıyor…", 0)
+        if (deneme > 1) mesaj((if (acildi) "Bağlantı koptu, yeniden bağlanılıyor…" else "Açılamadı, yeniden deneniyor…") + kodMetni(), 0)
         el.postDelayed(tekrar, if (bicimDegisti && deneme == 1) 50L else minOf(8000L, 1000L * deneme))
     }
 
     private fun hlsTercihi() = secim.getBoolean("hls_${hesap.kimlik}", false)
 
-    /** Sunucu isteği reddettiyse (4xx) aynı isteği saniyelerce tekrarlamaz, hemen diğer yolu denetir. */
-    private class HizliHata : DefaultLoadErrorHandlingPolicy(1) {
+    private fun kodMetni() = if (sonKod > 0) " (HTTP $sonKod)" else ""
+
+    /**
+     * Canlı yayında reddedilen istek hemen bırakılır, diğer biçim denenir.
+     * Film ve dizide sunucu, önceki bağlantı kapanmadan geleni reddedebildiği için kısa aralıklarla beklenir.
+     */
+    private inner class HizliHata : DefaultLoadErrorHandlingPolicy() {
+        override fun getMinimumLoadableRetryCount(tur: Int) = if (canli) 1 else 6
         override fun getRetryDelayMsFor(b: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val h = b.exception
-            return if (h is HttpDataSource.InvalidResponseCodeException && h.responseCode in 400..499) C.TIME_UNSET
-            else super.getRetryDelayMsFor(b)
+            if (h is HttpDataSource.InvalidResponseCodeException) {
+                sonKod = h.responseCode
+                if (h.responseCode in 400..499) {
+                    return if (canli || h.responseCode == 404 || h.responseCode == 410) C.TIME_UNSET else minOf(2500L, 600L * b.errorCount)
+                }
+            }
+            return super.getRetryDelayMsFor(b)
         }
+    }
+
+    /** Uzun süren açılışta dönen simge yerine ne olduğunu yazar, takılırsa yolu değiştirir. */
+    private fun acilisiIzle(p: ExoPlayer) {
+        if (acildi || hataVar || p.playbackState != Player.STATE_BUFFERING) return
+        val gecen = SystemClock.elapsedRealtime() - acilisBasi
+        if (gecen < 5000) return
+        if (!canli && !sadeAc && (olcum.araliksiz || gecen > 25_000)) {
+            sadeAc = true
+            p.stop()
+            kaynakAc(p)
+        } else if (gecen > (if (canli) 40_000 else 75_000)) {
+            p.stop()
+            return hataGoster((if (olcum.yanitVar) "Sunucu yanıt verdi ama video başlamadı." else "Sunucu yanıt vermiyor.") + kodMetni())
+        }
+        val sn = gecen / 1000
+        mesaj(when {
+            sonKod >= 400 && !olcum.yanitVar -> "Sunucu isteği reddetti, yeniden deneniyor · $sn sn${kodMetni()}"
+            !olcum.yanitVar -> "Sunucunun yanıtı bekleniyor · $sn sn"
+            else -> "Yükleniyor · $sn sn · " + String.format(Locale("tr"), "%.1f MB", olcum.mb)
+        }, 0)
     }
 
     /** Açılış süresini ölçer; Ayarlar'da gösterilir. Adres veya hesap bilgisi tutmaz. */
@@ -491,8 +535,13 @@ class PlayerActivity : Activity() {
         @Volatile private var t0 = 0L
         @Volatile private var yanit = 0L
         @Volatile private var bayt = 0L
+        /** Sunucu dosyanın ortasından başlamayı desteklemiyor; atlamak tüm dosyayı indirir. */
+        @Volatile var araliksiz = false
+            private set
+        val yanitVar get() = yanit > 0
+        val mb get() = bayt / 1_000_000.0
 
-        fun basla() { yanit = 0; bayt = 0; t0 = SystemClock.elapsedRealtime() }
+        fun basla() { yanit = 0; bayt = 0; araliksiz = false; t0 = SystemClock.elapsedRealtime() }
 
         fun bitir() {
             if (t0 == 0L) return
@@ -504,7 +553,10 @@ class PlayerActivity : Activity() {
         }
 
         override fun onTransferInitializing(k: DataSource, d: DataSpec, ag: Boolean) {}
-        override fun onTransferStart(k: DataSource, d: DataSpec, ag: Boolean) { if (yanit == 0L && t0 != 0L) yanit = SystemClock.elapsedRealtime() - t0 }
+        override fun onTransferStart(k: DataSource, d: DataSpec, ag: Boolean) {
+            if (yanit == 0L && t0 != 0L) yanit = maxOf(1L, SystemClock.elapsedRealtime() - t0)
+            if (d.position > 0 && (k as? HttpDataSource)?.responseCode == 200) araliksiz = true
+        }
         override fun onBytesTransferred(k: DataSource, d: DataSpec, ag: Boolean, n: Int) { bayt += n }
         override fun onTransferEnd(k: DataSource, d: DataSpec, ag: Boolean) {}
     }
@@ -532,6 +584,7 @@ class PlayerActivity : Activity() {
         private var sayac = 0
         override fun run() {
             val p = oynatici ?: return
+            acilisiIzle(p)
             if (!canli && p.playbackState == Player.STATE_READY) {
                 konum = p.currentPosition
                 if (++sayac % 5 == 0 && p.isPlaying) ilerlemeYaz()
@@ -553,7 +606,7 @@ class PlayerActivity : Activity() {
         if (canli || izlendi) return
         val sure = oynatici?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
         // Video hiç açılmadıysa eski kaydı bozma
-        if (!bitti && sure == 0L && konum <= ilkKonum) return
+        if (!bitti && (sure == 0L || olcum.araliksiz) && konum <= ilkKonum) return
         val durum = if (bitti) Durum.BITTI else durumBul(konum, sure)
         if (durum == Durum.ERKEN) return
         val o = oge
