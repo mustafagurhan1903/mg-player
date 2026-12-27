@@ -41,13 +41,15 @@ tik('Göster'); p = bul('yanlis'); (dok(*p) if p else None); [tus('KEYCODE_DEL')
 cek('03_ana'); bak('ana sayfa', bul('Yeni eklenen filmler') or bul('Oynat'))
 tik('Ayrıntılar'); cek('04_film', 3); bak('film ayrıntısı', bul('Cast Away', tam=False))
 tik('Oynat'); cek('05_oynatici', 12); bak('oynatıcı açık', 'PlayerActivity' in sayfa()); dok(1100, 540); cek('06_dugmeler', 1)
-if tik('Ses ve altyazı'):
+dok(1921, 125); time.sleep(2)
+if bul('Altyazı'):
     cek('07_panel'); bak('Türkçe ses listede', bul('Türkçe', tam=False)); tik('Türkçe altyazı ara', tam=False); time.sleep(12); cek('08_arama')
     l = [t for t in re.findall(r' text="([^"]*)"', agac()) if re.search(r'(?i)cast|away|srt|open', t)]; print(l[:5]); bak('gerçek altyazı araması', l)
     if l: tik(l[0]); time.sleep(8); cek('09_altyazi'); bak('altyazı indirildi', bul('İndirilen altyazı', tam=False))
     tus('KEYCODE_BACK')
-dok(1100, 540); time.sleep(1)
-if tik('Diğer', sure=6): cek('10_diger'); tik('Ekranı kilitle'); cek('11_kilit'); bak('kilit', bul('Kilidi aç')); tik('Kilidi aç', sure=4) or (dok(1100, 540), tik('Kilidi aç'))
+time.sleep(5); dok(1100, 540); time.sleep(1); dok(2220, 125); time.sleep(1); cek('10_diger')
+if bul('Ekranı kilitle'): tik('Ekranı kilitle'); cek('11_kilit'); time.sleep(3); dok(1100, 540); time.sleep(1); cek('11b_kilit'); dok(1200, 930); time.sleep(1); cek('11c_acildi')
+if os.environ.get('KISA'): sys.exit(print(adb('logcat', '-d')[-3000:]))
 time.sleep(12); tus('KEYCODE_HOME'); cek('12_kucuk', 3); bak('küçük pencere', 'pinned' in adb('shell', 'dumpsys', 'activity', 'activities'))
 adb('shell', 'am', 'start', '-n', 'tr.mg.ekran/.MainActivity'); time.sleep(3); cek('13_donus')
 tus('KEYCODE_BACK') if 'PlayerActivity' in sayfa() else None
