@@ -32,7 +32,7 @@ def oynuyor():
     s = adb('shell', 'dumpsys', 'media.audio_flinger'); a = adb('shell', 'dumpsys', 'activity', 'activities'); return 'PlayerActivity' in a[:a.find('ResumedActivity') + 4000 if 'ResumedActivity' in a else 4000]
 def sayfa(): m = re.findall(r'ResumedActivity[^\n]*', adb('shell', 'dumpsys', 'activity', 'activities')); return ' '.join(m)
 
-adb('logcat', '-c'); adb('shell', 'am', 'start', '-n', 'tr.mg.ekran/.MainActivity'); time.sleep(6)
+adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'); adb('logcat', '-c'); adb('shell', 'am', 'start', '-n', 'tr.mg.ekran/.MainActivity'); time.sleep(6)
 cek('01_giris')
 tik('Sunucu adresi', tam=False); yaz('http://10.0.2.2:8080'); tik('Kullanıcı adı'); yaz('ali'); tik('Şifre'); yaz('yanlis')
 tus('KEYCODE_BACK'); tik('Giriş yap'); time.sleep(3); bak('yanlış şifre uyarısı', bul('Kullanıcı adı veya şifre yanlış.')); cek('02_yanlis')
