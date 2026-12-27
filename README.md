@@ -20,6 +20,7 @@ Güncellemede yeni APK'yı eskisinin üstüne kur; kaldığın yerler ve favoril
 | Telefon | Solda yukarı-aşağı kaydır | Parlaklık |
 | Telefon | Ses ve altyazı düğmesi | Dil seçimi, altyazıyı kapatma |
 | Telefon | İki parmakla aç / kapat ya da Ekranı doldur düğmesi | Tam ekran / özgün boyut |
+| Telefon | Diğer düğmesi | Uyku zamanlayıcısı, ekran kilidi, altyazı boyutu ve rengi |
 | Telefon | Ana ekrana dön | Küçük pencere |
 | TV | Sol / Sağ | 10 sn sar, basılı tutunca hızlanır |
 | TV | Film ve dizide Yukarı, canlı yayında Sağ, ya da Menü | Ses ve altyazı seçimi |
@@ -37,3 +38,9 @@ Güncellemede yeni APK'yı eskisinin üstüne kur; kaldığın yerler ve favoril
 - Hesap bilgisi cihazda şifreli saklanır. Sunucu adresi `http://` ise bilgiler ağda şifresiz gider; varsa `https://` kullan.
 - Kayıtlar yalnızca o cihazdadır, telefon ile TV arasında eşitlenmez.
 - `imza/kisisel.jks` yalnızca kişisel kullanım içindir, uygulamayı mağazaya koymaya uygun değildir.
+
+## Geliştirme
+
+- Telefon ekranları Jetpack Compose ile, TV ekranı `assets/` içindeki web arayüzüyle yazıldı.
+- `main` dalına gönderilen her değişiklik APK olarak Releases sayfasına çıkar.
+- Actions sekmesindeki **Deneme** işi, uygulamayı sanal telefonda sahte sunucuyla gezer ve ekran görüntülerini `deneme-sonuc` dalına yazar.
