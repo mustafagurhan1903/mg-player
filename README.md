@@ -18,8 +18,10 @@ Güncellemede yeni APK'yı eskisinin üstüne kur; kaldığın yerler ve favoril
 | Telefon | Ortaya çift dokun | Duraklat / oynat |
 | Telefon | Sağda yukarı-aşağı kaydır | Ses |
 | Telefon | Solda yukarı-aşağı kaydır | Parlaklık |
+| Telefon | Ses ve altyazı düğmesi | Dil seçimi, altyazıyı kapatma |
 | Telefon | Ana ekrana dön | Küçük pencere |
 | TV | Sol / Sağ | 10 sn sar, basılı tutunca hızlanır |
+| TV | Film ve dizide Yukarı, canlı yayında Sağ, ya da Menü | Ses ve altyazı seçimi |
 | TV | OK | Duraklat; canlı yayında kanal listesi |
 | TV | Yukarı / Aşağı | Canlı yayında kanal değiştir |
 | TV | Menülerde OK basılı tut | Favoriye ekle / çıkar |

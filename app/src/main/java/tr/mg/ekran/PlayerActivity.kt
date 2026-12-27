@@ -34,16 +34,18 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import androidx.media3.ui.TrackSelectionDialogBuilder
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,6 +67,10 @@ class PlayerActivity : Activity() {
     private lateinit var sonrakiKart: TextView
     private lateinit var liste: ListView
     private var altCubuk: LinearLayout? = null
+    private lateinit var parcaPaneli: LinearLayout
+    private lateinit var sesListesi: ListView
+    private lateinit var yaziListesi: ListView
+    private var parcaDugmesi: TextView? = null
     private var tv = true
     private var kucuk = false
     private var parlaklik = 0.5f
@@ -156,6 +162,8 @@ class PlayerActivity : Activity() {
             gorunum.hideController()
             ustGizle.run()
             liste.visibility = View.GONE
+            parcaPaneli.visibility = View.GONE
+            parcaDugmesi?.visibility = View.GONE
             sonrakiKart.visibility = View.GONE
         }
     }
@@ -177,6 +185,7 @@ class PlayerActivity : Activity() {
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (hataVar) { deneme = 0; baslat() }
+                else if (parcaPaneli.visibility == View.VISIBLE) parcaPaneli.visibility = View.GONE
                 else if (liste.visibility == View.VISIBLE) liste.visibility = View.GONE
                 else if (canli) { if (ust.visibility == View.VISIBLE) ustGizle.run() else bilgiGoster() }
                 else performClick()
@@ -247,7 +256,7 @@ class PlayerActivity : Activity() {
         ekle("Kanallar") { listeyiAc() }
         ekle("Önceki") { kanalaGec(calma.sira - 1) }
         ekle("Sonraki") { kanalaGec(calma.sira + 1) }
-        ekle("Ses dili") { parcaSec(C.TRACK_TYPE_AUDIO, "ses") }
+        ekle(PARCA_ADI) { parcalariAc() }
     }
 
     private fun listeyiAc() {
@@ -275,11 +284,10 @@ class PlayerActivity : Activity() {
         gorunum = (if (tv) PlayerView(this) else DokunmatikGorunum(this)).apply {
             useController = !canli
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-            setShowSubtitleButton(true)
             setShowNextButton(false)
             setShowPreviousButton(false)
             controllerShowTimeoutMs = 4000
-            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { if (!canli) ust.visibility = it })
+            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { if (!canli) { ust.visibility = it; parcaDugmesi?.visibility = it } })
         }
 
         baslik = yazi(26f, true)
@@ -329,7 +337,18 @@ class PlayerActivity : Activity() {
         kok.addView(liste, FrameLayout.LayoutParams(dp(380), dolu, Gravity.START))
         altCubuk = if (canli && !tv) canliDugmeler() else null
         altCubuk?.let { kok.addView(it, FrameLayout.LayoutParams(dolu, sar, Gravity.BOTTOM)) }
+        parcaDugmesi = if (tv || canli) null else yazi(16f, true).apply {
+            text = PARCA_ADI
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(18), 0, dp(18), 0)
+            background = kutu(Color.argb(230, 31, 43, 56))
+            setOnClickListener { parcalariAc() }
+        }
+        parcaDugmesi?.let { kok.addView(it, FrameLayout.LayoutParams(sar, sar, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(24), dp(32), 0) }) }
         liste.bringToFront()
+        parcaPaneliKur()
+        kok.addView(parcaPaneli, FrameLayout.LayoutParams(dp(540), dolu, Gravity.END))
         setContentView(kok)
     }
 
@@ -345,7 +364,13 @@ class PlayerActivity : Activity() {
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .build()
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setPreferredAudioLanguage("tr").build()
+        // Son seçilen ses ve altyazı dili sonraki videolarda da kullanılır
+        val yaziDili = secim.getString("yazi", null)
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguage(secim.getString("ses", "tr"))
+            .setPreferredTextLanguage(yaziDili?.ifEmpty { null })
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, yaziDili == "")
+            .build()
         p.addListener(dinleyici)
         oynatici = p
         gorunum.player = p
@@ -406,6 +431,8 @@ class PlayerActivity : Activity() {
                 else -> { ilerlemeYaz(bitti = true); izlendi = true; finish() }
             }
         }
+
+        override fun onTracksChanged(t: Tracks) { if (parcaPaneli.visibility == View.VISIBLE) parcalariDoldur() }
 
         override fun onPlayerError(e: PlaybackException) {
             if (!canli) oynatici?.let { if (it.currentPosition > 0) konum = it.currentPosition }
@@ -527,6 +554,7 @@ class PlayerActivity : Activity() {
     private fun basligiYaz() {
         baslik.text = if (canli) "${calma.sira + 1}   ${oge.optString("title")}" else oge.optString("title")
         altBaslik.text = if (calma.tur == "s") "${bolumAdi(oge)}   ${oge.optString("epTitle")}" else ""
+        if (tv && !canli) altBaslik.append((if (altBaslik.text.isEmpty()) "" else "\n") + "▲ $PARCA_ADI")
     }
 
     private fun bilgiGoster() {
@@ -551,10 +579,102 @@ class PlayerActivity : Activity() {
 
     private val ustGizle = Runnable { ust.visibility = View.GONE; altCubuk?.visibility = View.GONE }
 
-    private fun parcaSec(tur: Int, ad: String) {
+    /* ---------- Ses ve altyazı ---------- */
+
+    private val secim by lazy { getSharedPreferences("parca", Context.MODE_PRIVATE) }
+
+    private class Parca(val ad: String, val secili: Boolean, val grup: Tracks.Group?, val sira: Int, val uygun: Boolean)
+
+    private fun parcaPaneliKur() {
+        val sutun = { ad: String ->
+            val l = ListView(this).apply { selector = ColorDrawable(Color.rgb(90, 66, 24)); divider = null }
+            val k = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(yazi(20f, true).apply { text = ad; setPadding(dp(16), dp(24), dp(16), dp(12)) })
+                addView(l, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            k to l
+        }
+        val (k1, l1) = sutun("Ses")
+        val (k2, l2) = sutun("Altyazı")
+        sesListesi = l1
+        yaziListesi = l2
+        parcaPaneli = LinearLayout(this).apply {
+            setBackgroundColor(Color.argb(240, 11, 15, 20))
+            setPadding(dp(12), 0, dp(24), 0)
+            isClickable = true
+            visibility = View.GONE
+            addView(k1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            addView(k2, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        l1.setOnItemClickListener { a, _, i, _ -> parcaUygula(C.TRACK_TYPE_AUDIO, a.getItemAtPosition(i) as Parca) }
+        l2.setOnItemClickListener { a, _, i, _ -> parcaUygula(C.TRACK_TYPE_TEXT, a.getItemAtPosition(i) as Parca) }
+    }
+
+    private fun parcalariAc() {
+        if (oynatici == null) return
+        ustGizle.run()
+        gorunum.hideController()
+        parcaDugmesi?.visibility = View.GONE
+        parcalariDoldur()
+        parcaPaneli.visibility = View.VISIBLE
+        sesListesi.requestFocus()
+    }
+
+    private fun parcalariDoldur() {
+        doldur(sesListesi, parcalar(C.TRACK_TYPE_AUDIO))
+        val y = parcalar(C.TRACK_TYPE_TEXT)
+        doldur(yaziListesi, listOf(Parca(if (y.isEmpty()) "Bu yayında altyazı yok" else "Kapalı", y.isNotEmpty() && y.none { it.secili }, null, 0, y.isNotEmpty())) + y)
+    }
+
+    private fun doldur(l: ListView, p: List<Parca>) {
+        val yer = l.selectedItemPosition
+        l.adapter = object : ArrayAdapter<Parca>(this, 0, p) {
+            override fun getView(i: Int, eski: View?, g: ViewGroup): View {
+                val t = eski as? TextView ?: yazi(17f).apply { gravity = Gravity.CENTER_VERTICAL; minHeight = dp(50); setPadding(dp(16), dp(8), dp(16), dp(8)) }
+                val o = p[i]
+                t.text = if (o.secili) "✓  ${o.ad}" else o.ad
+                t.setTextColor(if (o.secili) Color.rgb(255, 178, 56) else if (o.uygun) Color.WHITE else Color.rgb(130, 145, 156))
+                return t
+            }
+        }
+        val secili = p.indexOfFirst { it.secili }
+        l.setSelection(if (yer in p.indices) yer else maxOf(0, secili))
+    }
+
+    private fun parcalar(tur: Int): List<Parca> {
+        var no = 0
+        return oynatici?.currentTracks?.groups.orEmpty().filter { it.type == tur }.flatMap { g ->
+            (0 until g.length).map { i ->
+                no++
+                Parca(parcaAdi(g.getTrackFormat(i), tur, no, g.isTrackSupported(i)), g.isTrackSelected(i), g, i, g.isTrackSupported(i))
+            }
+        }
+    }
+
+    private fun parcaAdi(f: Format, tur: Int, no: Int, uygun: Boolean): String {
+        val tr = Locale("tr")
+        val dil = f.language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(tr).replaceFirstChar { c -> c.titlecase(tr) } }
+        val kanal = when { f.channelCount >= 8 -> "7.1"; f.channelCount >= 6 -> "5.1"; else -> null }
+        val zorunlu = if (f.selectionFlags and C.SELECTION_FLAG_FORCED != 0) "yalnızca zorunlu" else null
+        val ad = listOfNotNull(dil, f.label?.takeIf { it.isNotBlank() && !it.equals(dil, true) }, kanal, zorunlu)
+            .ifEmpty { listOf((if (tur == C.TRACK_TYPE_AUDIO) "Ses " else "Altyazı ") + no) }.joinToString(" · ")
+        return if (uygun) ad else "$ad (bu cihazda açılmaz)"
+    }
+
+    private fun parcaUygula(tur: Int, o: Parca) {
         val p = oynatici ?: return
-        if (p.currentTracks.groups.none { it.type == tur }) return mesaj("Bu yayında $ad seçeneği yok.", 2500)
-        TrackSelectionDialogBuilder(this, ad.replaceFirstChar { it.uppercase() }, p, tur).build().show()
+        if (!o.uygun) return
+        val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(tur).setTrackTypeDisabled(tur, o.grup == null)
+        val dil = o.grup?.getTrackFormat(o.sira)?.language
+        if (o.grup != null) b.setOverrideForType(TrackSelectionOverride(o.grup.mediaTrackGroup, listOf(o.sira)))
+        if (tur == C.TRACK_TYPE_AUDIO) {
+            if (dil != null) { b.setPreferredAudioLanguage(dil); secim.edit().putString("ses", dil).apply() }
+        } else {
+            b.setPreferredTextLanguage(dil)
+            secim.edit().apply { if (o.grup == null) putString("yazi", "") else if (dil != null) putString("yazi", dil) else remove("yazi") }.apply()
+        }
+        p.trackSelectionParameters = b.build()
     }
 
     /* ---------- Kumanda ---------- */
@@ -566,6 +686,15 @@ class PlayerActivity : Activity() {
         if (hataVar) {
             if (ok) { if (basti && e.repeatCount == 0) { deneme = 0; baslat() }; return true }
             if (e.keyCode != KeyEvent.KEYCODE_CHANNEL_UP && e.keyCode != KeyEvent.KEYCODE_CHANNEL_DOWN && !canli) return super.dispatchKeyEvent(e)
+        }
+        if (parcaPaneli.visibility == View.VISIBLE) {
+            if (e.keyCode != KeyEvent.KEYCODE_BACK && e.keyCode != KeyEvent.KEYCODE_MENU) return super.dispatchKeyEvent(e)
+            if (!basti) parcaPaneli.visibility = View.GONE
+            return true
+        }
+        if (e.keyCode == KeyEvent.KEYCODE_MENU || e.keyCode == KeyEvent.KEYCODE_CAPTIONS || e.keyCode == KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK) {
+            if (!basti) parcalariAc()
+            return true
         }
         return if (canli) canliTus(e, basti, ok) else filmTus(e, basti, ok)
     }
@@ -584,7 +713,7 @@ class PlayerActivity : Activity() {
             }
             e.keyCode == KeyEvent.KEYCODE_DPAD_UP || e.keyCode == KeyEvent.KEYCODE_CHANNEL_UP -> if (basti) kanalaGec(calma.sira + 1)
             e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN || e.keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN -> if (basti) kanalaGec(calma.sira - 1)
-            e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || e.keyCode == KeyEvent.KEYCODE_MENU -> if (!basti) { bilgiGoster(); parcaSec(C.TRACK_TYPE_AUDIO, "ses") }
+            e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> if (!basti) parcalariAc()
             e.keyCode == KeyEvent.KEYCODE_INFO -> if (!basti) bilgiGoster()
             else -> return super.dispatchKeyEvent(e)
         }
@@ -599,6 +728,11 @@ class PlayerActivity : Activity() {
             if (sonrakiKart.visibility == View.VISIBLE) { if (!basti) { sonrakiKapatildi = true; sonrakiKart.visibility = View.GONE }; return true }
             if (acik) { if (!basti) gorunum.hideController(); return true }
             return super.dispatchKeyEvent(e)
+        }
+        // Düğmeler açıkken en üstteyken bir kez daha yukarı basmak da paneli açar
+        if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP && (!acik || currentFocus?.focusSearch(View.FOCUS_UP).let { it == null || it === currentFocus })) {
+            if (basti && e.repeatCount == 0) parcalariAc()
+            return true
         }
         if (acik) return gorunum.dispatchKeyEvent(e) || super.dispatchKeyEvent(e)
         when {
@@ -626,4 +760,6 @@ class PlayerActivity : Activity() {
         val s = hedef / 1000
         mesaj((if (ms < 0) "◀◀  " else "▶▶  ") + String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60), 1200)
     }
+
+    private companion object { const val PARCA_ADI = "Ses ve altyazı" }
 }
