@@ -278,10 +278,10 @@ class Detay {
     if (b) { this.sz = this.sezonlar.indexOf(b.season); this.e = this.sezon().indexOf(b); this.we.sifirla(); }
   }
   bolumKarti(j) {
-    const b = this.sezon()[j], p = kayit['e:' + b.id], k = el('ep');
+    const b = this.sezon()[j], d = bolumDurumu(b), p = this.ilerleme(), k = el('ep');
     k.appendChild(el('cut', bolumBasligi(b)));
-    k.appendChild(el('dim cut', p && p.done ? '✓ İzlendi' : p && p.dur ? kalanMetni(p) : b.dk ? b.dk + ' dk' : 'Bölüm ' + b.ep));
-    if (p && p.dur && !p.done) k.appendChild(cubuk(yuzde(p)));
+    k.appendChild(el('dim cut', (d.bitti ? '✓ ' : '') + d.metin + (p && p.id === b.id ? (p.pos ? ' · Kaldığın bölüm' : ' · Sıradaki bölüm') : '')));
+    if (d.yuz) k.appendChild(cubuk(d.yuz));
     k.onclick = () => { this.bolge = 'e'; this.e = j; this.ciz(); this.tus('ok'); };
     return k;
   }

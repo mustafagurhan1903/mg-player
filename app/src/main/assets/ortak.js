@@ -140,7 +140,7 @@ function bolumleriAl(r) {
   const cikti = [], ham = (r && r.episodes) || {};
   Object.keys(ham).forEach(s => dizi(ham[s]).forEach((e, i) => {
     const bilgi = (e.info && !Array.isArray(e.info)) ? e.info : {};
-    cikti.push({ id: str(e.id), n: str(e.title), ext: str(e.container_extension) || 'mp4', season: num(e.season) || num(s) || 1, ep: num(e.episode_num) || i + 1, dk: Math.round(num(bilgi.duration_secs) / 60), plot: str(bilgi.plot) });
+    cikti.push({ id: str(e.id), n: str(e.title), ext: str(e.container_extension) || 'mp4', season: num(e.season) || num(s) || 1, ep: num(e.episode_num) || i + 1, dk: Math.round(num(bilgi.duration_secs) / 60), plot: str(bilgi.plot), img: str(bilgi.movie_image) });
   }));
   return cikti.filter(e => e.id).sort((a, b) => a.season - b.season || a.ep - b.ep);
 }
@@ -181,6 +181,20 @@ async function ara(q) {
 async function diziBilgisi(it) {
   const r = await api({ action: 'get_series_info', series_id: it.id }), i = (r && r.info && !Array.isArray(r.info)) ? r.info : {};
   return { kapak: str(i.cover), bolumler: bolumleriAl(r), bilgi: { plot: str(i.plot), bd: ilkResim(i.backdrop_path), tur: str(i.genre), cast: str(i.cast), y: str(i.releaseDate || i.release_date).slice(0, 4) } };
+}
+/* Bir bölümün ne kadarı izlendi */
+function bolumDurumu(b) {
+  const p = kayit['e:' + b.id];
+  if (!p) return { yuz: 0, metin: b.dk ? b.dk + ' dk' : 'İzlenmedi' };
+  if (p.done) return { bitti: true, yuz: 100, metin: 'İzlendi' + (b.dk ? ' · ' + b.dk + ' dk' : '') };
+  const sure = p.dur || b.dk * 60000, dk = Math.max(1, Math.floor(p.pos / 60000));
+  if (!sure) return { yuz: 0, metin: dk + ' dk izledin' };
+  const yuz = Math.max(1, Math.min(99, Math.round(100 * p.pos / sure)));
+  return { yuz, metin: dk + ' / ' + Math.round(sure / 60000) + ' dk izledin · %' + yuz };
+}
+function sezonOzeti(l) {
+  const k = l.filter(b => bolumDurumu(b).bitti).length;
+  return k === l.length ? 'Bu sezonun hepsini izledin' : k ? l.length + ' bölümden ' + k + ' tanesini izledin' : l.length + ' bölüm';
 }
 function bolumBasligi(b) {
   const m = b.n.match(/S\d+\s*E\d+\s*[-–:]?\s*(.*)$/i);
