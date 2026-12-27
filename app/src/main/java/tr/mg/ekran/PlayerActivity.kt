@@ -25,6 +25,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -55,6 +56,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -80,7 +82,8 @@ class PlayerActivity : Activity() {
     private lateinit var parcaPaneli: LinearLayout
     private lateinit var sesListesi: ListView
     private lateinit var yaziListesi: ListView
-    private var parcaDugmesi: TextView? = null
+    private var parcaDugmesi: LinearLayout? = null
+    private var doldurDugmesi: TextView? = null
     private var tv = true
     private var kucuk = false
     private var parlaklik = 0.5f
@@ -231,11 +234,49 @@ class PlayerActivity : Activity() {
             }
         })
 
+        /** İki parmakla açınca doldurur, kapatınca özgün boyuta döner. */
+        private val kistir = ScaleGestureDetector(c, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            private var oran = 1f
+            override fun onScaleBegin(d: ScaleGestureDetector): Boolean { oran = 1f; return true }
+            override fun onScale(d: ScaleGestureDetector): Boolean { oran *= d.scaleFactor; return true }
+            override fun onScaleEnd(d: ScaleGestureDetector) {
+                if (kucuk) return
+                if (oran > 1.1f) doldurSec(true) else if (oran < 0.9f) doldurSec(false)
+            }
+        })
+        private var ikiParmak = false
+
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) ikiParmak = false
+            kistir.onTouchEvent(e)
+            if (e.pointerCount > 1 && !ikiParmak) {
+                ikiParmak = true
+                val iptal = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                algila.onTouchEvent(iptal)
+                iptal.recycle()
+            }
+            if (ikiParmak) return true
             algila.onTouchEvent(e)
             return true
         }
+    }
+
+    /* ---------- Ekranı doldurma ---------- */
+
+    private val doldur get() = !tv && secim.getBoolean("doldur", false)
+
+    private fun doldurSec(acik: Boolean) {
+        if (acik == doldur) return
+        secim.edit().putBoolean("doldur", acik).apply()
+        doldurUygula()
+        mesaj(if (acik) "Ekran dolduruldu" else "Özgün boyut", 1200)
+    }
+
+    /** Oranı bozmadan büyütür; taşan üst ve alt kenar görünmez. */
+    private fun doldurUygula() {
+        gorunum.resizeMode = if (doldur) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+        doldurDugmesi?.text = if (doldur) "Özgün boyut" else DOLDUR
     }
 
     private fun sistemParlakligi() = try {
@@ -262,6 +303,7 @@ class PlayerActivity : Activity() {
         background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(220, 5, 8, 11), Color.TRANSPARENT))
         val ekle = { ad: String, is_: () -> Unit ->
             addView(yazi(16f, true).apply {
+                if (ad == DOLDUR) doldurDugmesi = this
                 text = ad
                 gravity = Gravity.CENTER
                 minHeight = dp(48)
@@ -274,6 +316,7 @@ class PlayerActivity : Activity() {
         ekle("Önceki") { kanalaGec(calma.sira - 1) }
         ekle("Sonraki") { kanalaGec(calma.sira + 1) }
         ekle(PARCA_ADI) { parcalariAc() }
+        ekle(DOLDUR) { doldurSec(!doldur) }
     }
 
     private fun listeyiAc() {
@@ -305,6 +348,12 @@ class PlayerActivity : Activity() {
             setShowPreviousButton(false)
             controllerShowTimeoutMs = 4000
             setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { if (!canli) { ust.visibility = it; parcaDugmesi?.visibility = it } })
+        }
+
+        // Altyazı videonun değil ekranın altına yerleşsin; görüntü büyütülünce kesilmez
+        if (!tv) gorunum.subtitleView?.let { y ->
+            (y.parent as? ViewGroup)?.removeView(y)
+            gorunum.overlayFrameLayout?.addView(y, FrameLayout.LayoutParams(dolu, dolu))
         }
 
         baslik = yazi(26f, true)
@@ -354,17 +403,25 @@ class PlayerActivity : Activity() {
         kok.addView(liste, FrameLayout.LayoutParams(dp(380), dolu, Gravity.START))
         altCubuk = if (canli && !tv) canliDugmeler() else null
         altCubuk?.let { kok.addView(it, FrameLayout.LayoutParams(dolu, sar, Gravity.BOTTOM)) }
-        parcaDugmesi = if (tv || canli) null else yazi(16f, true).apply {
-            text = PARCA_ADI
-            gravity = Gravity.CENTER
-            minHeight = dp(48)
-            setPadding(dp(18), 0, dp(18), 0)
-            background = kutu(Color.argb(230, 31, 43, 56))
-            setOnClickListener { parcalariAc() }
+        val dugme = { ad: String, is_: () -> Unit ->
+            yazi(16f, true).apply {
+                text = ad
+                gravity = Gravity.CENTER
+                minHeight = dp(48)
+                setPadding(dp(18), 0, dp(18), 0)
+                background = kutu(Color.argb(230, 31, 43, 56))
+                setOnClickListener { is_() }
+            }
+        }
+        parcaDugmesi = if (tv || canli) null else LinearLayout(this).apply {
+            doldurDugmesi = dugme("") { doldurSec(!doldur) }
+            addView(doldurDugmesi)
+            addView(dugme(PARCA_ADI) { parcalariAc() }, LinearLayout.LayoutParams(sar, sar).apply { marginStart = dp(10) })
         }
         parcaDugmesi?.let { kok.addView(it, FrameLayout.LayoutParams(sar, sar, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(24), dp(32), 0) }) }
         liste.bringToFront()
         parcaPaneliKur()
+        doldurUygula()
         kok.addView(parcaPaneli, FrameLayout.LayoutParams(dp(540), dolu, Gravity.END))
         setContentView(kok)
     }
@@ -869,5 +926,5 @@ class PlayerActivity : Activity() {
         mesaj((if (ms < 0) "◀◀  " else "▶▶  ") + String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60), 1200)
     }
 
-    private companion object { const val PARCA_ADI = "Ses ve altyazı" }
+    private companion object { const val PARCA_ADI = "Ses ve altyazı"; const val DOLDUR = "Ekranı doldur" }
 }

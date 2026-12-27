@@ -19,6 +19,7 @@ Güncellemede yeni APK'yı eskisinin üstüne kur; kaldığın yerler ve favoril
 | Telefon | Sağda yukarı-aşağı kaydır | Ses |
 | Telefon | Solda yukarı-aşağı kaydır | Parlaklık |
 | Telefon | Ses ve altyazı düğmesi | Dil seçimi, altyazıyı kapatma |
+| Telefon | İki parmakla aç / kapat ya da Ekranı doldur düğmesi | Tam ekran / özgün boyut |
 | Telefon | Ana ekrana dön | Küçük pencere |
 | TV | Sol / Sağ | 10 sn sar, basılı tutunca hızlanır |
 | TV | Film ve dizide Yukarı, canlı yayında Sağ, ya da Menü | Ses ve altyazı seçimi |
