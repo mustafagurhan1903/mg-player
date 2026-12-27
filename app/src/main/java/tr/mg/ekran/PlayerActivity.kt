@@ -2,6 +2,7 @@ package tr.mg.ekran
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
@@ -57,7 +58,9 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -93,6 +96,9 @@ class PlayerActivity : Activity() {
     private var doldurDugmesi: TextView? = null
     private var tv = true
     private var kucuk = false
+    private var kilitli = false
+    private var bolumSonundaDur = false
+    private lateinit var kilitDugmesi: TextView
     private var parlaklik = 0.5f
     private var sesKesri = 0f
 
@@ -122,12 +128,14 @@ class PlayerActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        Rapor.baslat(this)
         val h = Hesap.oku(this)
         val s = Sira.bekleyen
         if (h == null || s == null) { finish(); return } // Sistem uygulamayı kapatıp açtıysa
         calma = s
         tv = Gorunum.tv(this)
         hesap = h
+        Rapor.hesapGuncelle(h)
         kayit = Kayit(this, h)
         hls = hlsTercihi()
         konum = s.baslangic
@@ -187,7 +195,8 @@ class PlayerActivity : Activity() {
         super.onPictureInPictureModeChanged(acik, ayar)
         if (!::gorunum.isInitialized) return
         kucuk = acik
-        gorunum.useController = !canli && !acik
+        if (acik) kilitDugmesi.visibility = View.GONE
+        gorunum.useController = !canli && !acik && !kilitli
         if (acik) {
             gorunum.hideController()
             ustGizle.run()
@@ -258,6 +267,10 @@ class PlayerActivity : Activity() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (kilitli) {
+                if (e.actionMasked == MotionEvent.ACTION_UP) kilidiGoster()
+                return true
+            }
             if (e.actionMasked == MotionEvent.ACTION_DOWN) ikiParmak = false
             kistir.onTouchEvent(e)
             if (e.pointerCount > 1 && !ikiParmak) {
@@ -269,6 +282,66 @@ class PlayerActivity : Activity() {
             if (ikiParmak) return true
             algila.onTouchEvent(e)
             return true
+        }
+    }
+
+    /* ---------- Diğer: uyku, kilit, altyazı görünümü ---------- */
+
+    private fun secenek(baslik: String, l: List<Pair<String, () -> Unit>>) {
+        AlertDialog.Builder(this).setTitle(baslik).setItems(l.map { it.first }.toTypedArray()) { _, i -> l[i].second() }.show()
+    }
+
+    private fun digerleri() = secenek("Diğer", listOf(
+        "Uyku zamanlayıcısı" to { uykuSec() },
+        "Ekranı kilitle" to { kilitle(true) },
+        "Altyazı boyutu" to { secenek("Altyazı boyutu", listOf("Küçük", "Normal", "Büyük", "Çok büyük").mapIndexed { i, ad -> ad to { yaziBicimi("yazi_boy", i) } }) },
+        "Altyazı rengi" to { secenek("Altyazı rengi", listOf("Beyaz", "Sarı").mapIndexed { i, ad -> ad to { yaziBicimi("yazi_renk", i) } }) }
+    ))
+
+    private fun uykuSec() {
+        val l = arrayListOf<Pair<String, () -> Unit>>("Kapalı" to { uykuKur(0) })
+        listOf(15, 30, 60, 90).forEach { dk -> l += "$dk dakika sonra" to { uykuKur(dk) } }
+        if (!canli) l += (if (calma.tur == "s") "Bu bölüm bitince" else "Film bitince") to { uykuKur(0); bolumSonundaDur = true; mesaj("Bitince duracak", 2000) }
+        secenek("Uyku zamanlayıcısı", l)
+    }
+
+    private fun uykuKur(dk: Int) {
+        el.removeCallbacks(uyku)
+        bolumSonundaDur = false
+        if (dk > 0) el.postDelayed(uyku, dk * 60_000L)
+        mesaj(if (dk > 0) "$dk dakika sonra duracak" else "Uyku zamanlayıcısı kapalı", 2000)
+    }
+
+    /** Durdurup çıkar; ekran kapanabilsin diye oynatıcıda beklemez. */
+    private val uyku = Runnable { oynatici?.pause(); finish() }
+
+    private fun kilitle(acik: Boolean) {
+        kilitli = acik
+        gorunum.hideController()
+        ustGizle.run()
+        parcaDugmesi?.visibility = View.GONE
+        gorunum.useController = !canli && !acik
+        if (acik) kilidiGoster() else { kilitDugmesi.visibility = View.GONE; mesaj("Kilit açıldı", 1200) }
+    }
+
+    private fun kilidiGoster() {
+        kilitDugmesi.visibility = View.VISIBLE
+        el.removeCallbacks(kilidiGizle)
+        el.postDelayed(kilidiGizle, 3000)
+    }
+
+    private val kilidiGizle = Runnable { kilitDugmesi.visibility = View.GONE }
+
+    private fun yaziBicimi(ad: String, v: Int) { secim.edit().putInt(ad, v).apply(); yaziBicimiUygula() }
+
+    private fun yaziBicimiUygula() {
+        val boy = YAZI_BOYU[secim.getInt("yazi_boy", 1).coerceIn(0, 3)]
+        val renk = if (secim.getInt("yazi_renk", 0) == 1) Color.rgb(255, 221, 87) else Color.WHITE
+        disYazi.textSize = (if (tv) 26f else 20f) * boy
+        disYazi.setTextColor(renk)
+        gorunum.subtitleView?.apply {
+            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * boy)
+            setStyle(CaptionStyleCompat(renk, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null))
         }
     }
 
@@ -327,6 +400,7 @@ class PlayerActivity : Activity() {
         ekle("Sonraki") { kanalaGec(calma.sira + 1) }
         ekle(PARCA_ADI) { parcalariAc() }
         ekle(DOLDUR) { doldurSec(!doldur) }
+        ekle(DIGER) { digerleri() }
     }
 
     private fun listeyiAc() {
@@ -434,11 +508,15 @@ class PlayerActivity : Activity() {
             doldurDugmesi = dugme("") { doldurSec(!doldur) }
             addView(doldurDugmesi)
             addView(dugme(PARCA_ADI) { parcalariAc() }, LinearLayout.LayoutParams(sar, sar).apply { marginStart = dp(10) })
+            addView(dugme(DIGER) { digerleri() }, LinearLayout.LayoutParams(sar, sar).apply { marginStart = dp(10) })
         }
         parcaDugmesi?.let { kok.addView(it, FrameLayout.LayoutParams(sar, sar, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(24), dp(32), 0) }) }
         liste.bringToFront()
         parcaPaneliKur()
         doldurUygula()
+        yaziBicimiUygula()
+        kilitDugmesi = dugme("Kilidi aç") { kilitle(false) }.apply { visibility = View.GONE }
+        kok.addView(kilitDugmesi, FrameLayout.LayoutParams(sar, sar, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(40)) })
         kok.addView(parcaPaneli, FrameLayout.LayoutParams(dp(540), dolu, Gravity.END))
         setContentView(kok)
     }
@@ -532,6 +610,7 @@ class PlayerActivity : Activity() {
                 acildi = true
                 deneme = 0; bildirim.visibility = View.GONE }
             if (durum == Player.STATE_ENDED) when {
+                bolumSonundaDur && !canli -> { ilerlemeYaz(bitti = true); izlendi = true; finish() }
                 canli -> yenidenDene()
                 sonrakiVar -> sonrakineGec()
                 else -> { ilerlemeYaz(bitti = true); izlendi = true; finish() }
@@ -543,6 +622,7 @@ class PlayerActivity : Activity() {
         override fun onTracksChanged(t: Tracks) { if (parcaPaneli.visibility == View.VISIBLE) parcalariDoldur() }
 
         override fun onPlayerError(e: PlaybackException) {
+            Rapor.yaz("hata ${calma.tur} .${oge.optString("ext")} ${e.errorCodeName} http=$sonKod deneme=$deneme açıldı=$acildi ${e.cause?.javaClass?.simpleName}: ${e.cause?.message}")
             if (!canli) oynatici?.let { if (it.currentPosition > 0) konum = it.currentPosition }
             if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 oynatici?.let { it.seekToDefaultPosition(); it.prepare() }
@@ -632,6 +712,7 @@ class PlayerActivity : Activity() {
             val gecen = SystemClock.elapsedRealtime() - t0
             val inme = maxOf(1L, gecen - yanit)
             t0 = 0
+            Rapor.yaz("açıldı ${calma.tur} .${oge.optString("ext")} toplam=${gecen}ms yanıt=${yanit}ms ${bayt / 1000}KB tekBağlantı=$sadeAc aralıksız=$araliksiz")
             secim.edit().putString("olcum", JSONObject().put("tur", calma.tur).put("yanit", yanit)
                 .put("toplam", gecen).put("mbps", bayt * 8.0 / 1000 / inme).toString()).apply()
         }
@@ -648,6 +729,7 @@ class PlayerActivity : Activity() {
     private val tekrar = Runnable { oynatici?.let { kaynakAc(it) } }
 
     private fun hataGoster(m: String) {
+        Rapor.yaz("gösterilen hata: $m")
         hataVar = true
         gorunum.hideController()
         mesaj(if (tv) "$m\nOK: yeniden dene   Geri: çık" else "$m\nYeniden denemek için dokun", 0)
@@ -750,7 +832,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun bilgiGoster() {
-        if (kucuk) return
+        if (kucuk || kilitli) return
         ust.visibility = View.VISIBLE
         altCubuk?.visibility = View.VISIBLE
         el.removeCallbacks(ustGizle)
@@ -994,6 +1076,7 @@ class PlayerActivity : Activity() {
         if (oynatici == null) return super.dispatchKeyEvent(e)
         val basti = e.action == KeyEvent.ACTION_DOWN
         val ok = e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER || e.keyCode == KeyEvent.KEYCODE_BUTTON_A
+        if (kilitli && e.keyCode == KeyEvent.KEYCODE_BACK) { if (!basti) kilidiGoster(); return true }
         if (hataVar) {
             if (ok) { if (basti && e.repeatCount == 0) { deneme = 0; baslat() }; return true }
             if (e.keyCode != KeyEvent.KEYCODE_CHANNEL_UP && e.keyCode != KeyEvent.KEYCODE_CHANNEL_DOWN && !canli) return super.dispatchKeyEvent(e)
@@ -1072,5 +1155,5 @@ class PlayerActivity : Activity() {
         mesaj((if (ms < 0) "◀◀  " else "▶▶  ") + String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60), 1200)
     }
 
-    private companion object { const val PARCA_ADI = "Ses ve altyazı"; const val DOLDUR = "Ekranı doldur" }
+    private companion object { const val PARCA_ADI = "Ses ve altyazı"; const val DOLDUR = "Ekranı doldur"; const val DIGER = "Diğer"; val YAZI_BOYU = floatArrayOf(0.8f, 1f, 1.3f, 1.6f) }
 }

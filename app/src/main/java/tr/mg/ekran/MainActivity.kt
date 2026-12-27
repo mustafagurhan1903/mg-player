@@ -1,8 +1,6 @@
 package tr.mg.ekran
 
 import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
@@ -19,16 +17,16 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
-import org.json.JSONArray
-import org.json.JSONException
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlin.concurrent.thread
 
-/** Arayüzü gösterir. Hesap bilgisi arayüze hiç verilmez; sunucu çağrıları burada yapılır. */
-class MainActivity : Activity() {
+/** Telefonda yerel arayüzü (Compose), TV'de kumandalı arayüzü gösterir. TV arayüzüne hesap bilgisi hiç verilmez; sunucu çağrıları burada yapılır. */
+class MainActivity : ComponentActivity() {
     private var web: WebView? = null
     private var uzunBasildi = false
     private var okBasili = false
@@ -47,6 +45,12 @@ class MainActivity : Activity() {
             tv -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             resources.configuration.smallestScreenWidthDp >= 600 -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        Rapor.baslat(this)
+        if (!tv) {
+            Depo.baslat(this)
+            setContent { Uygulama(this) }
+            return
         }
         val w = try {
             WebView(this)
@@ -74,11 +78,12 @@ class MainActivity : Activity() {
         w.addJavascriptInterface(Kopru(), "Native")
         w.webViewClient = Istemci()
         setContentView(w)
-        w.loadUrl("http://$ALAN/${if (tv) "tv" else "telefon"}.html")
+        w.loadUrl("http://$ALAN/tv.html")
     }
 
     override fun onResume() {
         super.onResume()
+        if (!tv) Depo.kayitYenile()
         web?.onResume()
         js("window.oynaticidanDonus&&oynaticidanDonus()")
     }
@@ -97,13 +102,8 @@ class MainActivity : Activity() {
     private fun js(kod: String) { web?.evaluateJavascript(kod, null) }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        if (web == null) return super.dispatchKeyEvent(e)
         val basti = e.action == KeyEvent.ACTION_DOWN
         if (!tv) {
-            if (e.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (!basti && !e.isCanceled) js("key('back')")
-                return true
-            }
             // Kumandayla açılan ama kendini TV olarak tanıtmayan kutular
             if (e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && basti && !Gorunum.secildi(this) &&
                 e.device?.let { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_DPAD) } == true
@@ -114,6 +114,7 @@ class MainActivity : Activity() {
             }
             return super.dispatchKeyEvent(e)
         }
+        if (web == null) return super.dispatchKeyEvent(e)
         when (e.keyCode) {
             // OK: kısa basış bırakınca, uzun basış tutarken çalışır
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
@@ -153,48 +154,6 @@ class MainActivity : Activity() {
         @JavascriptInterface fun clearCache() { Hesap.listeleriSil(this@MainActivity) }
         @JavascriptInterface fun logout() { Hesap.sil(this@MainActivity) }
         @JavascriptInterface fun setTv(acik: Boolean) { runOnUiThread { Gorunum.sec(this@MainActivity, acik); recreate() } }
-        @JavascriptInterface fun getTiming(): String = getSharedPreferences("parca", MODE_PRIVATE).getString("olcum", null) ?: ""
-        @JavascriptInterface fun hasKey(ad: String): Boolean = Anahtarlar.oku(this@MainActivity, ad) != null
-        @JavascriptInterface fun deleteKey(ad: String) { Anahtarlar.yaz(this@MainActivity, ad, "") }
-
-        /** Anahtarı servise sorarak dener, çalışıyorsa kaydeder. */
-        @JavascriptInterface
-        fun saveKey(ad: String, v: String) {
-            thread {
-                val eski = Anahtarlar.oku(this@MainActivity, ad).orEmpty()
-                val hata = try {
-                    Anahtarlar.yaz(this@MainActivity, ad, v)
-                    Tmdb.al(this@MainActivity, "/configuration", emptyMap()).close()
-                    ""
-                } catch (e: Exception) {
-                    Anahtarlar.yaz(this@MainActivity, ad, eski)
-                    if (e is HttpHatasi && (e.kod == 401 || e.kod == 403)) "Servis bu anahtarı kabul etmedi. Eksiksiz kopyaladığından emin ol."
-                    else "Servise ulaşılamadı${if (e is HttpHatasi) " (HTTP ${e.kod})" else ""}. Biraz sonra yeniden dene."
-                }
-                runOnUiThread { js("window.anahtarSonucu&&anahtarSonucu(${JSONObject.quote(hata)})") }
-            }
-        }
-
-        /** Yalnızca ad ve sunucu verilir; bağlantıda kişisel ayar olabilir. */
-        @JavascriptInterface
-        fun getAddons(): String = JSONArray(Eklentiler.hepsi(this@MainActivity).map { JSONObject().put("ad", it.ad).put("sunucu", Uri.parse(it.kok).host) }).toString()
-        @JavascriptInterface fun removeAddon(i: Int) = Eklentiler.sil(this@MainActivity, i)
-
-        @JavascriptInterface
-        fun addAddon(adres: String) {
-            thread {
-                val hata = try { Eklentiler.ekle(this@MainActivity, adres) } catch (_: Exception) { "Eklentiye ulaşılamadı. Bağlantıyı kontrol et." }
-                runOnUiThread { js("window.anahtarSonucu&&anahtarSonucu(${JSONObject.quote(hata)})") }
-            }
-        }
-
-        @JavascriptInterface
-        fun openUrl(adres: String) {
-            val u = Uri.parse(adres)
-            if (u.scheme != "https" || u.host !in setOf("www.themoviedb.org", "www.youtube.com")) return
-            runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) { } }
-        }
-
         @JavascriptInterface fun exit() { runOnUiThread { finish() } }
 
         @JavascriptInterface
@@ -210,28 +169,10 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun login(sunucu: String, kullanici: String, sifre: String) {
             thread {
-                val hata = girisDene(Hesap(Hesap.adresDuzelt(sunucu), kullanici, sifre))
+                val hata = Depo.girisDene(this@MainActivity, Hesap(Hesap.adresDuzelt(sunucu), kullanici, sifre))
                 runOnUiThread { js("girisSonucu(${JSONObject.quote(hata)})") }
             }
         }
-    }
-
-    private fun girisDene(h: Hesap): String = try {
-        val u = h.json(emptyMap()).optJSONObject("user_info")
-        val durum = u?.optString("status").orEmpty()
-        when {
-            u == null || u.optString("auth") != "1" -> "Kullanıcı adı veya şifre yanlış."
-            durum.equals("Expired", true) -> "Aboneliğin süresi dolmuş."
-            durum.equals("Banned", true) || durum.equals("Disabled", true) -> "Bu hesap sağlayıcı tarafından kapatılmış."
-            else -> { Hesap.kaydet(this, h); "" }
-        }
-    } catch (e: IOException) {
-        if (e.message == "HTTP 401" || e.message == "HTTP 403") "Sunucu girişi kabul etmedi. Kullanıcı adını ve şifreyi kontrol et."
-        else "Sunucuya bağlanılamadı. Adresi, port numarasını ve interneti kontrol et."
-    } catch (e: JSONException) {
-        "Bu adres bir Xtream sunucusu gibi yanıt vermedi. Adresi kontrol et."
-    } catch (e: Exception) {
-        "Giriş yapılamadı. Adresi kontrol et."
     }
 
     private inner class Istemci : WebViewClient() {
@@ -241,17 +182,13 @@ class MainActivity : Activity() {
             if (r.url.host != ALAN) return null
             val yol = r.url.path.orEmpty()
             return try {
-                if (yol.startsWith("/tmdb/")) yanit("application/json", Tmdb.al(this@MainActivity, yol.removePrefix("/tmdb"),
-                    r.url.queryParameterNames.associateWith { r.url.getQueryParameter(it).orEmpty() }))
-                else if (yol == "/api") yanit("application/json", api(r.url))
+                if (yol == "/api") yanit("application/json", api(r.url))
                 else when (yol) {
-                    "/tv.html", "/telefon.html" -> yanit("text/html", assets.open(yol.drop(1)))
-                    "/ortak.js", "/tmdb.js", "/tv.js", "/telefon.js" -> yanit("application/javascript", assets.open(yol.drop(1)))
-                    "/tv.css", "/telefon.css" -> yanit("text/css", assets.open(yol.drop(1)))
+                    "/tv.html" -> yanit("text/html", assets.open(yol.drop(1)))
+                    "/ortak.js", "/tv.js" -> yanit("application/javascript", assets.open(yol.drop(1)))
+                    "/tv.css" -> yanit("text/css", assets.open(yol.drop(1)))
                     else -> hata(404)
                 }
-            } catch (e: HttpHatasi) {
-                hata(if (e.kod in 400..599) e.kod else 502)
             } catch (e: Exception) {
                 hata(502)
             }

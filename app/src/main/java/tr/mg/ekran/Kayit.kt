@@ -21,6 +21,12 @@ class Kayit(c: Context, hesap: Hesap) {
         return j.toString()
     }
 
+    fun harita(): Map<String, JSONObject> {
+        val m = HashMap<String, JSONObject>()
+        ayar.all.forEach { (k, v) -> try { m[k] = JSONObject(v as String) } catch (_: Exception) { } }
+        return m
+    }
+
     fun yaz(k: String, v: JSONObject) = ayar.edit().putString(k, v.toString()).apply()
     fun sil(k: String) = ayar.edit().remove(k).apply()
 
