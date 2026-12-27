@@ -606,7 +606,7 @@ class PlayerActivity : Activity() {
         if (canli || izlendi) return
         val sure = oynatici?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
         // Video hiç açılmadıysa eski kaydı bozma
-        if (!bitti && (sure == 0L || olcum.araliksiz) && konum <= ilkKonum) return
+        if (!bitti && (sure == 0L || olcum.araliksiz || sadeAc) && konum <= ilkKonum) return
         val durum = if (bitti) Durum.BITTI else durumBul(konum, sure)
         if (durum == Durum.ERKEN) return
         val o = oge
